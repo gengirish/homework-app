@@ -13,8 +13,9 @@ Order of authority: `docs/decisions.md`, then `PLAN.md`, then the PDF "Teacher�
 
 | Term | Meaning |
 |---|---|
+| Active | The account's status is `active`: not suspended and not deactivated |
 | Assigned | The teacher currently teaches this student at least one subject, directly or through the student's class or section. The exact rule is `design.md` section 4 |
-| Pair | A teacher and a student who are assigned now |
+| Pair | A teacher and a student who are assigned now, where the teacher is active and the student isn't deactivated |
 | Recipient | A student who was given a homework when it was published |
 | Responsible teacher | The one teacher who handles a given recipient's work. At first this is the teacher who published it |
 | Version | One attempt at a homework, numbered from 1 |
@@ -26,19 +27,19 @@ All 16 come from the rows of the table under the PDF heading **Requirements** (p
 
 | # | Module (PDF row name) | Role in PDF | Priority | Criteria |
 |---|---|---|---|---|
-| 1 | Auth and profiles | All | P0 | R1.1–R1.14 |
-| 2 | Users | Admin | P0 | R2.1–R2.17 |
-| 3 | Classes and allocation | Admin | P0 | R3.1–R3.18 |
-| 4 | Homework | Teacher | P0 | R4.1–R4.19 |
+| 1 | Auth and profiles | All | P0 | R1.1–R1.16 |
+| 2 | Users | Admin | P0 | R2.1–R2.19 |
+| 3 | Classes and allocation | Admin | P0 | R3.1–R3.20 |
+| 4 | Homework | Teacher | P0 | R4.1–R4.22 |
 | 5 | Student dashboard | Student | P0 | R5.1–R5.9 |
-| 6 | Submission | Student | P0 | R6.1–R6.20 |
-| 7 | Evaluation | Teacher | P0 | R7.1–R7.14 |
+| 6 | Submission | Student | P0 | R6.1–R6.21 |
+| 7 | Evaluation | Teacher | P0 | R7.1–R7.15 |
 | 8 | Versions | Admin | P0 | R8.1–R8.6 |
-| 9 | Chat | Teacher, Student | P0 | R9.1–R9.15 |
-| 10 | Moderation and audit | Admin | P0 | R10.1–R10.13 |
+| 9 | Chat | Teacher, Student | P0 | R9.1–R9.18 |
+| 10 | Moderation and audit | Admin | P0 | R10.1–R10.14 |
 | 11 | Contact-sharing flag | System | P1 | R11.1–R11.10 |
 | 12 | WhatsApp alert | System | P0 | R12.1–R12.18 |
-| 13 | In-app notifications | All | P0 | R13.1–R13.12 |
+| 13 | In-app notifications | All | P0 | R13.1–R13.13 |
 | 14 | Reports and export | Admin | P1 | R14.1–R14.13 |
 | 15 | Configuration | Admin | P1 | R15.1–R15.9 |
 | 16 | PWA delivery | All | P0 (APK P1) | R16.1–R16.8 |
@@ -63,12 +64,14 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R1.6 | WHEN anyone asks for a password reset, THE SYSTEM SHALL show the same reply whether or not the email matches an account. |
 | R1.7 | IF a reset or invite link has expired or been used, THE SYSTEM SHALL refuse it and say how to get a new one. |
 | R1.8 | WHEN an invited user opens a valid invite link and chooses a password of at least 10 characters, THE SYSTEM SHALL save it and let them sign in. |
-| R1.9 | WHILE a user still has a temporary password, THE SYSTEM SHALL send every page request to the change-password page, and SHALL refuse a new password equal to the temporary one. |
+| R1.9 | WHILE a user still has a temporary password, THE SYSTEM SHALL send every page request to the change-password page, and SHALL refuse a new password equal to the temporary one. WHEN the server has saved the new password, THE SYSTEM SHALL give normal access. |
 | R1.10 | WHEN a user signs out, THE SYSTEM SHALL end the session on that device and send later page requests to sign-in. |
 | R1.11 | WHEN a user opens their profile, THE SYSTEM SHALL show their own name, role, class and section (students), and login email, and SHALL let them change only their password (C20). |
 | R1.12 | IF a user opens a page for another role, THE SYSTEM SHALL show the no-permission page and return none of that page's data. |
 | R1.13 | IF a user tries to change their own role, status or name through the API, THE SYSTEM SHALL refuse. |
 | R1.14 | IF logins fail repeatedly from one source, including direct calls to Supabase Auth, THE SYSTEM SHALL require a CAPTCHA and block further tries for a time. |
+| R1.15 | WHILE a user still has a temporary password, THE SYSTEM SHALL return no data from the database and refuse every function, file link and live channel, also to direct API calls. The one exception is the user's own account status (C29). |
+| R1.16 | IF a signed-in user tries to change their own login email by calling Supabase Auth directly, THE SYSTEM SHALL refuse, and SHALL leave the login and the contact record unchanged (C33). |
 
 ## R2. Users (P0)
 
@@ -84,17 +87,19 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R2.4 | WHEN an admin sends or resends an invite, THE SYSTEM SHALL email a one-use link, and a resend SHALL cancel the earlier link. |
 | R2.5 | WHEN an admin marks an address as unable to receive mail, THE SYSTEM SHALL let the admin set a temporary password, require a change at first login, and send no email to that address. |
 | R2.6 | IF any step of creating an account fails, THE SYSTEM SHALL leave no account that can reach data, and SHALL tell the admin it failed. |
-| R2.7 | WHEN an admin edits a name, login email or contact detail, THE SYSTEM SHALL save it and write an audit entry. |
+| R2.7 | WHEN an admin edits a name, login email or contact detail, THE SYSTEM SHALL save it and write an audit entry with the admin's id. The entry SHALL NOT hold an email, phone or address. |
 | R2.8 | WHEN an admin suspends a user, THE SYSTEM SHALL refuse that user's very next request of any kind (page, API, database call, file link, chat), even with a valid session token, and SHALL keep their allocations. |
 | R2.9 | WHEN an admin deactivates a user, THE SYSTEM SHALL do the same as for suspension, SHALL remove the person from the other side of every pair at once, and SHALL keep all records for admins (C10). |
 | R2.10 | WHEN an admin activates a suspended or deactivated user, THE SYSTEM SHALL restore access with the same allocations as before. |
-| R2.11 | IF an admin tries to suspend or deactivate their own account, or the last active admin, THE SYSTEM SHALL refuse (C21). |
+| R2.11 | IF an admin tries to suspend or deactivate their own account, or the last admin who can still sign in and act, THE SYSTEM SHALL refuse (C21). |
 | R2.12 | WHEN an admin records or withdraws guardian consent, THE SYSTEM SHALL store the DB time, the method, the language and which admin recorded it. |
 | R2.13 | IF an admin turns on WhatsApp opt-in without a valid guardian phone and recorded consent, THE SYSTEM SHALL refuse. |
 | R2.14 | IF a teacher or student asks for contact details through any table, join, function, error message, realtime event or export, THE SYSTEM SHALL return none. |
 | R2.15 | IF a teacher or student tries to create, edit, suspend or activate an account, THE SYSTEM SHALL refuse. |
 | R2.16 | THE SYSTEM SHALL fix a user's role at creation. IF anyone tries to change it, THE SYSTEM SHALL refuse. |
 | R2.17 | WHEN an admin sends an existing user a password reset, THE SYSTEM SHALL email a one-use link. WHEN the admin sets a new temporary password instead, THE SYSTEM SHALL show it once, end all of that user's sessions and require a change at the next sign-in. |
+| R2.18 | WHEN an admin account is created, THE SYSTEM SHALL write an audit entry that says who created it and for whom. No one is notified in the first release (C21). |
+| R2.19 | WHILE a student is suspended, THE SYSTEM SHALL let teachers in a pair with them see that status (C40). |
 
 ## R3. Classes and allocation (P0)
 
@@ -105,13 +110,13 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | Id | Acceptance criterion |
 |---|---|
 | R3.1 | WHEN an admin creates a class (name and academic year), a section in a class, or a subject, THE SYSTEM SHALL save it, and IF the same name already exists in that scope, THE SYSTEM SHALL refuse. |
-| R3.2 | WHEN an admin archives a class, section or subject, THE SYSTEM SHALL stop offering it for new work and keep its history, and IF it still has current students or assignments, THE SYSTEM SHALL refuse. |
+| R3.2 | WHEN an admin archives a class, section or subject, THE SYSTEM SHALL stop offering it for new work and keep its history. IF it still has current students or assignments, THE SYSTEM SHALL refuse with `in_use`. IF anyone, admins included, tries to delete one, THE SYSTEM SHALL refuse (C39). |
 | R3.3 | THE SYSTEM SHALL keep each student in at most one section at a time. |
 | R3.4 | WHEN an admin moves a student to another section, THE SYSTEM SHALL end access for teachers who taught them only through the old section and start it for teachers of the new one, in one step. |
 | R3.5 | WHEN an admin assigns a teacher, THE SYSTEM SHALL require one subject and exactly one of: a whole class, a section, or a single student. |
 | R3.6 | IF an identical current assignment exists, THE SYSTEM SHALL refuse the duplicate. |
 | R3.7 | WHILE a student has a direct assignment for a subject, THE SYSTEM SHALL ignore class and section assignments for that student and subject (C2). |
-| R3.8 | WHEN an admin transfers a student to a new teacher for a subject, THE SYSTEM SHALL at once end the old teacher's access to that student's work in that subject, and, if they share no other subject, to the student's profile and chat too. The new teacher SHALL gain access in the same step. |
+| R3.8 | WHEN an admin transfers a student to a new teacher for a subject, THE SYSTEM SHALL at once end the old teacher's access to that student's work in that subject. IF they share no other subject, THE SYSTEM SHALL also end access to the student's profile and close their chat for good. The new teacher SHALL gain access in the same step. |
 | R3.9 | WHEN the admin ticks "also move open homework" in a transfer, THE SYSTEM SHALL make the new teacher responsible for every homework in that subject whose latest version has no published result, and SHALL leave finished homework as it was (C3). |
 | R3.10 | WHEN a transfer leaves open homework without a teacher, THE SYSTEM SHALL still let the student open, finish and submit it, and SHALL list it for admins as "needs a teacher" (C4). |
 | R3.11 | WHEN an admin later reassigns a student's homework, THE SYSTEM SHALL make the chosen teacher responsible, and IF that teacher doesn't teach the student that subject now, THE SYSTEM SHALL refuse. |
@@ -119,9 +124,11 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R3.13 | WHEN an admin ends an assignment, THE SYSTEM SHALL end the access it gave at once. |
 | R3.14 | IF any part of a move, transfer or replacement fails, THE SYSTEM SHALL change nothing. |
 | R3.15 | IF a teacher or student tries to enrol, assign, move or transfer anyone, THE SYSTEM SHALL refuse. |
-| R3.16 | WHEN an admin opens allocation, THE SYSTEM SHALL show all open homework that needs a teacher, with its student, subject and deadline. |
+| R3.16 | WHEN an admin opens allocation, THE SYSTEM SHALL show all open homework that needs a teacher, with its student, subject and deadline. It SHALL leave out deactivated students (C41). |
 | R3.17 | WHEN a teacher stops teaching a student a subject, THE SYSTEM SHALL at once leave that student out of the teacher's groups for that subject, both on screen and when publishing (C6). |
 | R3.18 | WHEN an admin places a student in a section, THE SYSTEM SHALL accept an optional roll number, and IF another current student in that section has it, THE SYSTEM SHALL refuse (C28). |
+| R3.19 | WHEN an assignment has ended, THE SYSTEM SHALL stop the teacher reading that assignment. Only admins keep its history (C36). |
+| R3.20 | THE SYSTEM SHALL let teachers and students read only the classes, sections and subjects that apply to them, not the school's full list (C39). |
 
 ## R4. Homework (P0)
 
@@ -150,6 +157,9 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R4.17 | WHEN a teacher opens their list, THE SYSTEM SHALL show their own homework and any they are now responsible for, with counts that cover only students they currently teach. |
 | R4.18 | IF a teacher opens homework that they neither wrote nor are responsible for, THE SYSTEM SHALL answer as if it didn't exist. |
 | R4.19 | WHEN a teacher enters a deadline, THE SYSTEM SHALL read it as India time and show it back in India time, whatever the device's time zone. |
+| R4.20 | IF a student asks for groups or group members, including groups they are in, THE SYSTEM SHALL return none (C39). |
+| R4.21 | THE SYSTEM SHALL let admins read groups and draft homework, and IF an admin tries to change them, THE SYSTEM SHALL refuse (C39). |
+| R4.22 | WHEN every recipient of a homework has left its author, THE SYSTEM SHALL still let the author read the homework they wrote, and SHALL show them nothing about those students (C40). |
 
 ## R5. Student dashboard (P0)
 
@@ -162,7 +172,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R5.3 | WHEN the dashboard says "today" or "tomorrow", THE SYSTEM SHALL use the India date, and SHALL be right at 11:59 pm and 12:01 am India time. |
 | R5.4 | WHEN work has been returned, THE SYSTEM SHALL show it as open again with the new deadline and a "sent back" label. |
 | R5.5 | WHEN a recipient opens the homework PDF, THE SYSTEM SHALL check access and then give a signed link that lasts at most 60 seconds. |
-| R5.6 | IF a file link is used after it expires, THE SYSTEM SHALL refuse it, and the app SHALL offer to open the file again with a fresh check. |
+| R5.6 | IF a file link is used after it expires, THE SYSTEM SHALL refuse it, also when a copy was cached on the way (R17.16), and the app SHALL offer to open the file again with a fresh check. |
 | R5.7 | IF a student opens homework they weren't given, or a draft, THE SYSTEM SHALL give the same answer as for homework that doesn't exist. |
 | R5.8 | WHILE a teacher has marked work but not published the result, THE SYSTEM SHALL keep it under Submitted and show nothing about the marking. |
 | R5.9 | WHEN a section has no items, THE SYSTEM SHALL show its empty-state text. |
@@ -178,7 +188,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R6.2 | WHILE a version is a draft, THE SYSTEM SHALL let the student add, view and remove files, and keep them in order. |
 | R6.3 | WHEN a student adds a photo, THE SYSTEM SHALL compress and re-encode it in the browser, so that the stored image carries no location data. |
 | R6.4 | WHEN a student picks an iPhone HEIC photo, THE SYSTEM SHALL convert it to JPG or explain how to get a JPG. It SHALL never store a HEIC file. |
-| R6.5 | IF a file's first bytes don't match PDF, JPG or PNG, whatever its name or stated type, THE SYSTEM SHALL refuse it, delete the stored object and not link it. |
+| R6.5 | IF a file's first bytes don't match PDF, JPG or PNG, whatever its name or stated type, THE SYSTEM SHALL refuse it and never link it. The unlinked object SHALL be removed as in R17.18. |
 | R6.6 | IF a file is larger than the limit, THE SYSTEM SHALL refuse it before upload in the browser, and SHALL also refuse it on the server if the browser check is skipped. |
 | R6.7 | IF a student adds more files than the limit for one version, THE SYSTEM SHALL refuse the extra file. |
 | R6.8 | IF an upload stops part-way, THE SYSTEM SHALL keep the files already added and let the student try that file again. |
@@ -194,6 +204,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R6.18 | IF a student tries to start, upload to or submit a homework they weren't given, or another student's, THE SYSTEM SHALL refuse. |
 | R6.19 | WHEN a student is transferred or unassigned while holding a draft, THE SYSTEM SHALL keep the draft, its files and its deadline, and SHALL let the student submit it (C4). |
 | R6.20 | IF a student is suspended while holding a draft, THE SYSTEM SHALL refuse uploads and submission, and SHALL keep the draft for when they are active again. The deadline SHALL NOT move. |
+| R6.21 | IF a JPG or PNG still holds location data when the server checks it, in a homework answer or in chat, THE SYSTEM SHALL refuse it with `photo_location` and never link it. Photos inside a PDF aren't checked (C32). |
 
 ## R7. Evaluation (P0)
 
@@ -207,7 +218,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R7.3 | WHEN the teacher publishes, THE SYSTEM SHALL require marks from 0 to the homework's maximum, and SHALL accept an optional grade of up to 10 characters and optional comments (D3). |
 | R7.4 | IF the marks are missing or out of range, or the grade is too long, THE SYSTEM SHALL refuse and change nothing. |
 | R7.5 | WHEN a result is published, THE SYSTEM SHALL set the version to `evaluated`, show the result to the student and notify them once. |
-| R7.6 | WHEN the responsible teacher corrects a published result, THE SYSTEM SHALL save it, keep the old values in `audit_log` and send no second notification (C11). |
+| R7.6 | WHEN the responsible teacher corrects a published result, THE SYSTEM SHALL save it, keep the old values in `audit_log`, record the time of the correction, and send no second notification (C11). |
 | R7.7 | WHEN the teacher returns a submission, THE SYSTEM SHALL require comments and a new deadline, set the version to `resubmit`, open the next version as an empty draft with that deadline, and notify the student, in one step. |
 | R7.8 | IF the comments are empty or the new deadline isn't later than DB time, THE SYSTEM SHALL refuse the return. |
 | R7.9 | WHEN work is returned, THE SYSTEM SHALL leave the earlier version's files, time and lateness unchanged, and SHALL record no marks for it. |
@@ -216,6 +227,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R7.12 | WHEN homework moves to a new responsible teacher, THE SYSTEM SHALL let them open every version, see any unpublished marks and evaluate the work. |
 | R7.13 | IF a teacher who is assigned to the student but isn't responsible for this homework opens the work, THE SYSTEM SHALL refuse (C3). |
 | R7.14 | IF a stored file can't be opened, THE SYSTEM SHALL say so and let the teacher return the work. |
+| R7.15 | WHEN a student opens a result that was corrected, THE SYSTEM SHALL show "Corrected on" with the date of the last correction. Saving the same values again SHALL NOT count as a correction (C11). |
 
 ## R8. Versions (P0)
 
@@ -239,21 +251,24 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 
 | Id | Acceptance criterion |
 |---|---|
-| R9.1 | WHEN either person in a pair opens a chat, THE SYSTEM SHALL open the pair's single conversation, and create it if there is none. |
+| R9.1 | WHEN either person in a pair opens a chat, THE SYSTEM SHALL open the pair's one open conversation, and create an empty one if there is none. |
 | R9.2 | WHEN a message of 1 to 2,000 characters is sent, THE SYSTEM SHALL store it and show it to the other person without a page refresh. |
 | R9.3 | WHEN someone attaches a file, THE SYSTEM SHALL allow one PDF, JPG or PNG per message, with the same size and first-bytes checks as homework answers. |
 | R9.4 | IF two people aren't a pair, THE SYSTEM SHALL refuse to open, read or send, and SHALL answer as if the conversation didn't exist. |
 | R9.5 | WHEN a pair stops being assigned while the chat is open, THE SYSTEM SHALL refuse the next send and the next fetch from either person. |
-| R9.6 | WHEN a pair is no longer assigned, THE SYSTEM SHALL hide the history from both and keep it for admins (D4). |
-| R9.7 | WHEN the same pair is assigned again, THE SYSTEM SHALL reopen the same conversation with its history (C12). |
+| R9.6 | WHEN a transfer, section move, replaced teacher or ended assignment means that two people are no longer a pair, THE SYSTEM SHALL close their conversation for good and hide it from both, the student included. Admins SHALL still see it (D4, C12). |
+| R9.7 | WHEN the same two people are paired again later, THE SYSTEM SHALL start an empty conversation and keep the closed one for admins only (C12). |
 | R9.8 | IF a teacher or student tries to edit or delete any message, including their own, THE SYSTEM SHALL refuse. |
 | R9.9 | IF a message is sent again after a lost connection, THE SYSTEM SHALL store it once. |
 | R9.10 | THE SYSTEM SHALL show only names in chat, never a phone, email or address. |
 | R9.11 | WHEN a device reconnects, THE SYSTEM SHALL fetch every message missed while it was offline. |
-| R9.12 | IF someone tries to join another pair's live channel, THE SYSTEM SHALL refuse. Live events SHALL carry only a message id and an event type. |
+| R9.12 | IF anyone except the two people in an open conversation tries to join its live channel, admins included, THE SYSTEM SHALL refuse. Live events SHALL carry only an id and an event type (C30). |
 | R9.13 | IF a user sends more than 20 messages in a minute, THE SYSTEM SHALL refuse the extra ones and say why. |
 | R9.14 | WHEN a user opens a chat, THE SYSTEM SHALL tell them that school admins can read it. |
-| R9.15 | WHILE one person is suspended, THE SYSTEM SHALL give that person no access, and SHALL still let the other person read and send. |
+| R9.15 | WHILE a student is suspended, THE SYSTEM SHALL give the student no access to the chat, and SHALL still let their teacher read and send. |
+| R9.16 | WHILE a teacher is suspended or deactivated, THE SYSTEM SHALL hide the chat from both people and refuse new messages. WHEN the teacher is active again, THE SYSTEM SHALL bring the same conversation back (C10). |
+| R9.17 | IF a change in allocation leaves the two people a pair when the change is complete, THE SYSTEM SHALL keep their conversation open. Suspension or deactivation alone SHALL NOT close it (C12). |
+| R9.18 | IF either person can't act (suspended, deactivated or still on a temporary password), or the two are no longer a pair, THE SYSTEM SHALL send no live event on their conversation, also to a device that was already connected (C30). |
 
 ## R10. Moderation and audit (P0; R10.11 and R10.12 are P1)
 
@@ -266,7 +281,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R10.2 | WHEN an admin hides a message and gives a reason, THE SYSTEM SHALL at once stop both people from fetching its text or attachment by any route, and SHALL show "Message removed" in its place. |
 | R10.3 | WHEN a message is hidden, THE SYSTEM SHALL write its original text, attachment path, sender, time and reason to `audit_log` in the same step. |
 | R10.4 | IF a teacher or student tries to hide or delete a message, THE SYSTEM SHALL refuse. |
-| R10.5 | WHEN a message is hidden while the chat is open, THE SYSTEM SHALL remove it from both screens without a refresh. |
+| R10.5 | WHEN a message is hidden while the chat is open on a screen, THE SYSTEM SHALL remove it, without a refresh, for each of the two people who can still use the chat. |
 | R10.6 | IF a message is already hidden, THE SYSTEM SHALL change nothing and write no second audit entry. |
 | R10.7 | THE SYSTEM SHALL treat "delete" as "hide": the only other way to remove content is erasure (C13). |
 | R10.8 | IF anyone, admins included, tries to change or delete an `audit_log` row through the app or the API, THE SYSTEM SHALL refuse. |
@@ -275,6 +290,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R10.11 | **P1.** WHEN an admin erases a message or a submitted file and confirms, THE SYSTEM SHALL remove the content from its table, from storage and from every `audit_log` copy, and SHALL record who erased it, when and why, without the content (D5, C14). |
 | R10.12 | **P1.** IF a teacher or student tries to erase anything, THE SYSTEM SHALL refuse. |
 | R10.13 | WHEN a contact record changes, THE SYSTEM SHALL log which fields changed and by whom, but not the phone, email or address itself. |
+| R10.14 | IF an admin event sent by the app holds anything beyond the fixed list of ids and report filters in `design.md` section 9, THE SYSTEM SHALL refuse it and write nothing (C34). |
 
 ## R11. Contact-sharing flag (P1)
 
@@ -347,6 +363,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R13.10 | IF a student submits before the reminder job runs, THE SYSTEM SHALL create no reminder. |
 | R13.11 | WHEN a notification is created while the user has the app open, THE SYSTEM SHALL update the unread count without a refresh. |
 | R13.12 | IF a user tries to create a notification for anyone, or change anything on their own beyond marking it read, THE SYSTEM SHALL refuse. |
+| R13.13 | IF a user can't act (suspended, deactivated or still on a temporary password), THE SYSTEM SHALL send nothing to their live channel, also when their device was already connected (C30). |
 
 ## R14. Reports and export (P1)
 
@@ -423,6 +440,10 @@ Not a PDF module. These come from the product rules in `CLAUDE.md` and from `PLA
 | R17.13 | THE SYSTEM SHALL meet these criteria with 500 students and 30 teachers (D8). |
 | R17.14 | IF guardian consent isn't recorded, THE SYSTEM SHALL send that guardian no alert, in the pilot or later. |
 | R17.15 | WHEN the production smoke test ends, THE SYSTEM SHALL hold no test accounts or test data before real users are invited. |
+| R17.16 | WHEN a file is uploaded, THE SYSTEM SHALL set its cache time to 0, and IF the server's check finds a cache time over 60 seconds or can't read it, THE SYSTEM SHALL refuse the file and never link it (C31). |
+| R17.17 | IF the stored object changes between the server's check and the moment it is linked, THE SYSTEM SHALL refuse to link it (C35). |
+| R17.18 | WHEN an uploaded object is more than 24 hours old and no record links to it, THE SYSTEM SHALL delete it. THE SYSTEM SHALL never delete a linked file, an upload in progress or a file that was just linked this way, and SHALL never delete a file because of a path sent by the browser (C37). |
+| R17.19 | WHEN a database function refuses a request, THE SYSTEM SHALL raise SQLSTATE `P0001` with a short code as the whole message and no detail or hint. |
 
 ## R18. The six-step loop, end to end (P0)
 
@@ -455,4 +476,7 @@ Also not built, as a result of choices in this spec:
 - Web push, read receipts, typing signs and group chat.
 - WhatsApp or email alerts for anything except new homework.
 - Moving all students up a class at year end in one step.
+- Erasing everything about one student (C42, open until the client has legal advice).
+- Telling other admins when an admin account is created (C21).
+- Finding location data in photos inside a PDF (C32).
 - AI checking of chat messages (the PDF calls it optional).
