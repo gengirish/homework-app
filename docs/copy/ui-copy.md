@@ -36,6 +36,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | error.wrong_state | That cannot be done at this stage. Refresh the page and look again. |
 | error.too_many_files | You can add up to {max_count} files. Remove one before you add another. |
 | error.file_type | We cannot use this kind of file. Please add a PDF, JPG or PNG. |
+| error.photo_location | This photo still holds the place where it was taken, so we did not add it. Please take the photo again inside this app. If it happens again, take a screenshot of the photo and add that. |
 | error.file_too_large | This file is too large. The most we accept is {max_size}. |
 | common.no_permission | You do not have access to this page. If you think you should, ask your school office. |
 | common.no_permission_item | You cannot open this. It may not be meant for you, or it may have been removed. |
@@ -349,6 +350,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | student.homework.file_erased | This file was erased by an admin. |
 | student.homework.result_title | Your result |
 | student.homework.result_marks | {marks} out of {max_marks} |
+| student.homework.result_corrected | Corrected on {date} |
 | student.homework.result_feedback_empty | Your teacher did not leave a comment. |
 | student.homework.returned_title | Your teacher sent this back |
 | student.homework.returned_note | Read the comments, then add your new work by {deadline}. Your first try is kept. |
@@ -433,6 +435,7 @@ Every code raised by the database functions that a person can meet, and the key 
 | not_assigned | reassign_homework | admin.classes.error_reassign_not_assigned |
 | already_reviewed | review_flag | admin.moderation.already_reviewed |
 | file_type | prepare_upload, file checks | error.file_type (or the screen's own, such as student.homework.file_error_type) |
+| photo_location | file checks | error.photo_location |
 | file_too_large | prepare_upload, file checks | error.file_too_large (or student.homework.file_error_too_large) |
 | rate_limited | prepare_upload, chat | error.rate_limited |
 | bad_action | log_admin_event | not shown to people; use common.error_generic if it ever appears |
