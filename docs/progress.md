@@ -12,7 +12,7 @@
 | 0.1 Repo, scaffold, CI | Type-check, lint, unit test, build and browser smoke test pass on this machine. The CI workflow is written but has never run, because there is no GitHub repo yet |
 | 0.2 Specs | 16 modules, 257 requirements, each covered by a task. Choices C1-C47 are in `design.md` section 12 |
 | 0.3 Permission matrix | 24 tables, 3 buckets, 42 functions, 519 rules. Matches `design.md` in both directions. No SQL exists yet |
-| 0.4 Wireframes | 12 screens. Every state checked at 375, 768, 1024 and 1280 px in Chromium: no sideways scrolling, small buttons or text under 14 px |
+| 0.4 Wireframes | 12 screens. Every state checked in Chromium: no sideways scrolling at 375, 768, 1024 and 1280 px; no small buttons or text under 14 px at 375 px |
 | 0.5 Copy | 324 texts, WhatsApp templates, emails, interview guide. Hindi needs a native speaker; consent wording needs a lawyer |
 
 ## To prove in phase 1 (task 1.1)
