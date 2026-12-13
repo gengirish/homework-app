@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+supabase/.branches
+supabase/.temp
+.claude/worktrees/
+.claude/settings.local.json
+.DS_Store
+# The client's source document stays out of the repo
+*.pdf
