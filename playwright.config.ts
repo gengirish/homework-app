@@ -1,0 +1,22 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Not 3000: another local project may already be serving there.
+const port = 3100;
+const baseURL = `http://localhost:${port}`;
+
+export default defineConfig({
+  testDir: "./e2e",
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: { baseURL, timezoneId: "Asia/Kolkata", locale: "en-IN", trace: "on-first-retry" },
+  projects: [
+    { name: "phone", use: { ...devices["Pixel 5"] } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+  ],
+  webServer: {
+    command: `pnpm start --port ${port}`,
+    url: baseURL,
+    reuseExistingServer: false,
+  },
+});

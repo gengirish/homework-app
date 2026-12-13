@@ -59,3 +59,5 @@ REPORT: files changed, check results, assumptions, changes needed in shared file
 - Look up library APIs in Context7 before writing code that uses them.
 - Show every date and time in India time (`Asia/Kolkata`); store them as `timestamptz`.
 - Use invented names and `example.com` addresses in seeds, tests and wireframes. Never use a real person's details.
+
+@AGENTS.md
