@@ -37,6 +37,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | error.too_many_files | You can add up to {max_count} files. Remove one before you add another. |
 | error.file_type | We cannot use this kind of file. Please add a PDF, JPG or PNG. |
 | error.photo_location | This photo still holds the place where it was taken, so we did not add it. Please take the photo again inside this app. If it happens again, take a screenshot of the photo and add that. |
+| error.file_changed | We could not add this file. Please add the file again. |
 | error.file_too_large | This file is too large. The most we accept is {max_size}. |
 | common.no_permission | You do not have access to this page. If you think you should, ask your school office. |
 | common.no_permission_item | You cannot open this. It may not be meant for you, or it may have been removed. |
@@ -130,6 +131,11 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.users.save_error | We could not save the changes. Try again. |
 | admin.users.error_phone_required | Add the guardian's WhatsApp number before you record consent. |
 | admin.users.error_not_allowed | You cannot do that. You cannot pause or close your own account, or the last active admin. |
+| admin.users.email_change_title | Change login email |
+| admin.users.email_change_help | {name} will sign in with the new address from now on. The old address stops working at once. We do not send {name} a message, so please tell them yourself. Teachers never see this address. |
+| admin.users.email_change_confirm | Change the login email for {name}? They must use the new one the next time they sign in. |
+| admin.users.email_change_success | The login email for {name} is changed. Tell {name} to sign in with the new one. The change is recorded, without the address. |
+| admin.users.email_change_refused | We could not change this email. Nothing was changed. Try again. If it keeps happening, ask the person who looks after this app. |
 
 ## 3. Admin: classes and allocation (`admin.classes`)
 
@@ -143,10 +149,14 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.classes.no_permission | Only admins can change classes and teachers. |
 | admin.classes.assign_success | {teacher} now teaches {subject} to {target}. |
 | admin.classes.assign_error_duplicate | That teacher already has this subject for this class. |
-| admin.classes.unassign_confirm | Remove {teacher} from {subject} for {target}? They will lose access to these students at once. |
+| admin.classes.pair_close_warning | Their chat will close for good. Neither of them can open it again. Admins keep the history. If they are paired again later, they start with an empty chat. |
+| admin.classes.add_new_first_advice | Before you remove a teacher, add the new teacher first. If you remove first, the chat closes at once and cannot be brought back. |
+| admin.classes.unassign_confirm | Remove {teacher} from {subject} for {target}? They will lose access to these students at once. {teacher}'s chat with any student they no longer teach will close for good. Neither of them can open it again. Admins keep the history. If they are paired again later, they start with an empty chat. If another teacher should take over, add that teacher first. |
 | admin.classes.unassign_success | {teacher} is removed. |
 | admin.classes.transfer_title | Move {student} to a new teacher |
-| admin.classes.transfer_confirm | Move {student} from {old_teacher} to {new_teacher}? {old_teacher} will lose access to {student}, their work and their chat at once. The chat stays visible to admins. {student} will start a new chat with {new_teacher}. |
+| admin.classes.transfer_confirm | Move {student} from {old_teacher} to {new_teacher}? {old_teacher} will lose access to {student} and their work at once. Their chat with {old_teacher} will close for good. Neither of them can open it again. Admins keep the history. {student} will start a new, empty chat with {new_teacher}. |
+| admin.classes.move_section_confirm | Move {student} to {section}? If this means {teacher} no longer teaches {student}, their chat will close for good. Neither of them can open it again. Admins keep the history. If they are paired again later, they start with an empty chat. |
+| admin.classes.replace_teacher_confirm | Replace {old_teacher} with {new_teacher} for {target}? {old_teacher}'s chats with students they no longer teach will close for good. Neither side can open them again. Admins keep the history. {new_teacher} starts with empty chats. |
 | admin.classes.transfer_reassign_option | Also move {count} open homework items to {new_teacher}. |
 | admin.classes.transfer_success | {student} now has {new_teacher}. |
 | admin.classes.transfer_error | We could not move {student}. Nothing has changed. Try again. |
@@ -156,6 +166,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.classes.error_same_section | The student is already in this section. |
 | admin.classes.error_section_archived | This section is closed. Choose a section that is open. |
 | admin.classes.error_reassign_not_assigned | {teacher} does not teach every student you chose for this subject. Check the list and try again. |
+| admin.classes.error_in_use | This cannot be closed yet. It still has students or teachers. Move them first, then try again. |
 | admin.classes.unassigned_notice | {count} students have homework that is waiting for a teacher. |
 | admin.classes.needs_teacher_title | Needs a teacher |
 | admin.classes.needs_teacher_intro | These students have homework that no teacher is responsible for now. Choose a teacher for each one. |
@@ -194,7 +205,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.moderation.erase_success | The message is erased. |
 | admin.moderation.audit_empty | No changes have been recorded yet. |
 | admin.moderation.versions_empty | This student has not handed in any work for this homework. |
-| admin.moderation.chat_ended_label | This chat ended when the student moved to a new teacher. Only admins can read it. |
+| admin.moderation.chat_ended_label | This chat is closed. It closed for good when the two people stopped being teacher and student. Only admins can read it. |
 
 ## 5. Admin: reports (`admin.reports`)
 
@@ -396,7 +407,7 @@ One text for each of the six types. Shown in the bell list and as the line on th
 | chat.message.removed | Message removed by an admin. |
 | chat.message.flagged_sender_note | Your message was sent. It looked like it had contact details, so an admin may read it. Please keep this chat about schoolwork. |
 | chat.message.flagged_reason | Contact details in chat are checked to keep students and teachers safe. |
-| chat.ended.student | This chat has ended. {teacher} is no longer your teacher for this subject. You can start a new chat with your new teacher. |
+| chat.ended.student | Your earlier chat with {teacher} is closed, and you cannot open it again. {teacher} is no longer your teacher for this subject. You can start a new chat with your new teacher. |
 | chat.ended.no_send | You cannot send messages in this chat. |
 | chat.new.student_start | Start a chat with {teacher} |
 | chat.notice.admin_can_read | Admins at your school can read chats to keep everyone safe. |
@@ -418,6 +429,9 @@ Every code raised by the database functions that a person can meet, and the key 
 | no_files | submit_submission | student.homework.submit_disabled_no_files |
 | too_many_files | submit_submission, prepare_upload | student.homework.error_too_many_files (students), error.too_many_files (others) |
 | file_missing | submit_submission | student.homework.submit_error_file_missing |
+| file_missing | attach file (homework PDF, answer file, chat file) | error.file_changed ("add the file again") |
+| file_changed | attach file | error.file_changed |
+| cache_time | upload or attach file | error.file_changed |
 | wrong_state | save_evaluation, publish_evaluation, return_submission, prepare_upload | error.wrong_state |
 | marks_range | save_evaluation, publish_evaluation | teacher.evaluation.marks_error_range |
 | marks_required | publish_evaluation | teacher.evaluation.marks_required |
@@ -438,5 +452,7 @@ Every code raised by the database functions that a person can meet, and the key 
 | photo_location | file checks | error.photo_location |
 | file_too_large | prepare_upload, file checks | error.file_too_large (or student.homework.file_error_too_large) |
 | rate_limited | prepare_upload, chat | error.rate_limited |
+| in_use | archiving a class, section or subject | admin.classes.error_in_use |
+| email_change_refused | changing a login email | admin.users.email_change_refused |
 | bad_action | log_admin_event | not shown to people; use common.error_generic if it ever appears |
 | anything else | any | common.error_generic |

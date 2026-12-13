@@ -25,3 +25,13 @@ D1, D4 and D12, because they are the most expensive to change.
 
 ## Only the client can settle
 D5 (retention and erasure), D7 (Meta account) and D9 (billing and domain).
+
+## Working choices from phase 0
+`.kiro/specs/homework-app/design.md` section 12 lists 47 smaller choices (C1-C47). The lead made them, and the owner hasn't accepted them yet. Build to them unless one is overruled at Gate 0. Confirm these with the client, because families and teachers will notice them:
+
+- **C5** Late work is always accepted and marked late.
+- **C9** Published homework can't be edited, extended or withdrawn.
+- **C12** When a student changes teacher, the student loses the old chat too, for good, even if the change was a mistake.
+- **C15** If WhatsApp isn't ready, alerts go by email to the student's login address, which a guardian may not read.
+- **C40** If homework text names a student who has left, its author still sees the name.
+- **C42** How to erase everything about one student is still open. It needs legal advice before phase 4.

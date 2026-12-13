@@ -414,7 +414,8 @@ Step 1 looks at status only. A teacher who hasn't yet changed a temporary passwo
 | Helper (schema `private`) | True when |
 |---|---|
 | `may_act(user)` | That person's `profiles.status` is `active` **and** `must_change_password` is false |
-| `is_active()` | `may_act` is true for the caller. Read from the table on every query, never from the token |
+| `has_live_session()` | The `session_id` in the caller's token still exists in `auth.sessions` and belongs to the caller. False when the token has no `session_id` (C44) |
+| `is_active()` | `may_act` and `has_live_session()` are both true for the caller. Read from the tables on every query; from the token it takes only the user id and the session id |
 | `is_admin()` | `is_active()`, and the caller is an admin |
 | `assigned_as(teacher, student, subject)` | Steps 2 and 3 only, whatever the two people's status |
 | `teaches_as(teacher, student, subject)` | All three steps, for a named teacher |
@@ -476,7 +477,7 @@ The database makes every path with a new uuid. Overwriting is never allowed.
 | Size is within the limit | `file_too_large` |
 | Cache time is `no-cache`, `no-store`, or one `max-age` of 60 or less. Anything else, or nothing at all, is refused (C31) | `cache_time` |
 | First bytes are PDF `25 50 44 46 2D`, JPG `FF D8 FF` or PNG `89 50 4E 47 0D 0A 1A 0A`; that type is allowed; and it matches the stored type | `file_type` |
-| A JPG or PNG holds no location: no GPS block in its EXIF data and no GPS fields in its XMP data. Data that can't be read is refused too, as `file_type` (C32) | `photo_location` |
+| A JPG or PNG holds no location: no GPS block in its EXIF data, no GPS fields in its XMP data, and no extra data after the image ends, where some phones put a short video (C45). Data that can't be read is refused too, as `file_type` (C32) | `photo_location` |
 
 **Limits of the location check:** photos inside a PDF aren't checked, and neither is anything you can see in the picture, such as a house number.
 
@@ -499,7 +500,7 @@ This doesn't conflict with D5 ("no automatic deletion"): an unlinked object was 
 
 A link already issued works until it expires, so a user suspended this second could finish opening one file. With a cache time of 0, that should end after 60 seconds. If someone uploads with their own cache time, it can be at most 60 seconds more. Supabase's docs don't say how its CDN treats a cache time of 0, so **this must be tested on the hosted project at Gate 2 and again at Gate 4** (D-05). Local tests can't show it.
 
-**Remove:** the student deletes the row, which works only in a draft. The server then deletes the object whose path came back from that deleted row.
+**Remove:** the student deletes the row, which works only in a draft. The object stays until the sweep removes it, which is more than 24 hours after upload. By then the 2-hour upload link has expired, so nobody can put a different file at a path that was once linked (C43).
 
 ### 5.3 Where the secret key is used
 
@@ -696,9 +697,9 @@ Run only with the secret key. Those that act for a person take that person's id 
 | `require_password_change(actor, user, email_deliverable)` | Accounts | Sets `must_change_password`. Audit: temporary password set. The server calls it **before** it sets the temporary password in Auth, so there is no moment when that password gives access |
 | `clear_must_change_password(user)` | Accounts | Run after the server has set a password that the user chose. If it fails, the user is asked again |
 | `approve_email_change(actor, user, new_email)` | Accounts | Section 7.4 |
-| `attach_homework_pdf(user, homework, path, object_id, size)` | Files | Links the PDF to a draft. Returns the old path, so the server can delete it |
+| `attach_homework_pdf(user, homework, path, object_id, size)` | Files | Links the PDF to a draft. A replaced PDF is left for the sweep (C43) |
 | `attach_submission_file(user, submission, path, object_id, mime, size)` | Files | Adds a row to a draft, in the next position |
-| `send_attachment(user, conversation, message, body, path, object_id, mime, size)` | Files | Inserts a message with a checked file, under the same conditions as a text message |
+| `send_attachment(user, conversation, message, body, path, object_id, mime, size)` | Files | Inserts a message with a checked file, under the same conditions as a text message. The same message id sent again by the same sender to the same conversation reports success and stores nothing |
 | `unlinked_files(limit)` | Sweep | Returns bucket and path of objects to delete (section 5.2) |
 | `claim_alert(alert)`, `record_alert_result(alert, outcome, …)`, `apply_alert_status(meta_id, status, at, error)`, `stuck_alerts()` | WhatsApp worker, webhook, sweep | Section 8.4 |
 | `create_deadline_reminders()` | Jobs | Section 8.3 |
@@ -711,7 +712,7 @@ Supabase Auth lets a signed-in user ask to change their own email, outside our p
 
 1. The server calls `approve_email_change` with the admin's id. It checks that the actor is an admin who can act, and writes `private.approved_email_changes`, valid for 5 minutes.
 2. The server then changes the email through the Auth admin API, already confirmed.
-3. A `before update` trigger on `auth.users` looks at `email` and `email_change` (the pending address). If either changes to a new, non-empty value, it needs an unexpired approval for that user and exactly that address. Otherwise it raises `email_change_refused` and the whole update fails. Clearing a pending change is always allowed.
+3. A `before update` trigger on `auth.users` looks at `email` and `email_change` (the pending address). It also refuses any non-empty `phone` or `phone_change`, because nobody signs in by phone (C46). If either email field changes to a new, non-empty value, it needs an unexpired approval for that user and exactly that address. Otherwise it raises `email_change_refused` and the whole update fails. Clearing a pending change is always allowed.
 4. When `email` itself changes, the trigger uses up the approval, copies the address to `student_contacts` (students), sets `email_deliverable` to true, and writes the audit entry with the approving admin and no address.
 
 The trigger acts only on updates, so creating accounts isn't affected.
@@ -963,3 +964,8 @@ The lead accepted C1 to C28 as the working design on 13 Dec 2026, with changes t
 | C40 | What can people still see of each other? (O-06, O-07) | An author keeps the homework text they wrote after a student leaves; if it names the student, they still see the name. A teacher sees that a student is suspended | The text is the author's own. **Confirm O-06 with the client along with D4** | Hide the homework once nobody in it is theirs |
 | C41 | Does "needs a teacher" list students who have left? (O-08) | No | It would fill up with old names | List them |
 | **C42** | How is everything about one student erased? (O-09) | **Open.** Only single messages and files can be erased | D5 needs the client and legal advice, before phase 4 | – |
+| C43 | When is a removed or replaced file deleted? (O-10) | Only by the sweep, more than 24 hours after upload. Erasure (section 9) is the one exception | Deleting at once would free the path while the 2-hour upload link still works, and an unchecked file could take its place | – |
+| C44 | Does a token still work after its session has ended? (O-11) | No. Every query checks that the session exists. The change-password page also checks with `getUser()` and asks for the temporary password | Otherwise an old token starts working again once the real user has chosen a new password. Signing out also takes effect at once | Rely on short token lifetimes |
+| C45 | Can a photo carry data after its end? (O-12) | No. It is refused with `photo_location` | Some phones put a video with its own location there | Accept the risk |
+| C46 | Can a user put a phone number on their login? (O-13) | No. The trigger refuses it. **To be proven in task 1.1** | It would sit outside `student_contacts` | – |
+| C47 | Can an admin act as someone else by setting a temporary password? (O-14) | Yes. Accepted for the first release, like C21. The log shows who set it, and the person can no longer sign in with their old password | Admins need it for students whose address can't receive mail | Allow it only for those students |

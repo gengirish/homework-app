@@ -278,7 +278,7 @@ and ask me before sending any real WhatsApp message. Stop at Gate 3.
 
 | ID | Task | Agent | Owns | After | Done when |
 |---|---|---|---|---|---|
-| 4.1 | Report views, `hide_message`, settings, contracts, tests | Lead | shared files | Gate 3 | Admin only, with tests |
+| 4.1 | Report functions, `hide_message`, settings, contracts, tests | Lead | shared files | Gate 3 | Admin only, with tests |
 | 4.2 | Moderation, flag queue, audit log, all submission versions (P0, do first) | Builder | `features/moderation`, `app/admin/moderation`, `app/admin/audit` | 4.1 | Hidden text is gone for the pair, kept in audit |
 | 4.3 | Five reports with CSV: homework status, late work, performance, teacher evaluation, activity | Builder | `features/reports`, `app/admin/reports` | 4.1 | Totals match the seed; CSV formulas neutralised; Indian-language names open correctly in Excel |
 | 4.4 | Settings: templates, file size, file types, general | Builder | `features/settings`, `app/admin/settings` | 4.1 | Server enforces limits |

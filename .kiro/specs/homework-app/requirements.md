@@ -64,14 +64,14 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R1.6 | WHEN anyone asks for a password reset, THE SYSTEM SHALL show the same reply whether or not the email matches an account. |
 | R1.7 | IF a reset or invite link has expired or been used, THE SYSTEM SHALL refuse it and say how to get a new one. |
 | R1.8 | WHEN an invited user opens a valid invite link and chooses a password of at least 10 characters, THE SYSTEM SHALL save it and let them sign in. |
-| R1.9 | WHILE a user still has a temporary password, THE SYSTEM SHALL send every page request to the change-password page, and SHALL refuse a new password equal to the temporary one. WHEN the server has saved the new password, THE SYSTEM SHALL give normal access. |
-| R1.10 | WHEN a user signs out, THE SYSTEM SHALL end the session on that device and send later page requests to sign-in. |
+| R1.9 | WHILE a user still has a temporary password, THE SYSTEM SHALL send every page request to the change-password page, SHALL ask for the temporary password again on that page (C44), and SHALL refuse a new password equal to the temporary one. WHEN the server has saved the new password, THE SYSTEM SHALL give normal access. |
+| R1.10 | WHEN a user signs out, THE SYSTEM SHALL end the session on that device, send later page requests to sign-in, and refuse the old token in direct API calls (C44). |
 | R1.11 | WHEN a user opens their profile, THE SYSTEM SHALL show their own name, role, class and section (students), and login email, and SHALL let them change only their password (C20). |
 | R1.12 | IF a user opens a page for another role, THE SYSTEM SHALL show the no-permission page and return none of that page's data. |
 | R1.13 | IF a user tries to change their own role, status or name through the API, THE SYSTEM SHALL refuse. |
 | R1.14 | IF logins fail repeatedly from one source, including direct calls to Supabase Auth, THE SYSTEM SHALL require a CAPTCHA and block further tries for a time. |
 | R1.15 | WHILE a user still has a temporary password, THE SYSTEM SHALL return no data from the database and refuse every function, file link and live channel, also to direct API calls. The one exception is the user's own account status (C29). |
-| R1.16 | IF a signed-in user tries to change their own login email by calling Supabase Auth directly, THE SYSTEM SHALL refuse, and SHALL leave the login and the contact record unchanged (C33). |
+| R1.16 | IF a signed-in user tries to change their own login email, or to add a phone number to their login (C46), by calling Supabase Auth directly, THE SYSTEM SHALL refuse, and SHALL leave the login and the contact record unchanged (C33). |
 
 ## R2. Users (P0)
 
@@ -204,7 +204,7 @@ Two further groups are not PDF modules: **R17** (rules that apply everywhere) an
 | R6.18 | IF a student tries to start, upload to or submit a homework they weren't given, or another student's, THE SYSTEM SHALL refuse. |
 | R6.19 | WHEN a student is transferred or unassigned while holding a draft, THE SYSTEM SHALL keep the draft, its files and its deadline, and SHALL let the student submit it (C4). |
 | R6.20 | IF a student is suspended while holding a draft, THE SYSTEM SHALL refuse uploads and submission, and SHALL keep the draft for when they are active again. The deadline SHALL NOT move. |
-| R6.21 | IF a JPG or PNG still holds location data when the server checks it, in a homework answer or in chat, THE SYSTEM SHALL refuse it with `photo_location` and never link it. Photos inside a PDF aren't checked (C32). |
+| R6.21 | IF a JPG or PNG still holds location data, or any data after the end of the image (C45), when the server checks it, in a homework answer or in chat, THE SYSTEM SHALL refuse it with `photo_location` and never link it. Photos inside a PDF aren't checked (C32). |
 
 ## R7. Evaluation (P0)
 
