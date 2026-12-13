@@ -88,6 +88,8 @@ Building the PDF's data model exactly as written would break some of its own req
 
 ## 4. Architecture
 
+**Detailed design:** `.kiro/specs/homework-app/design.md`. Where it differs from this section, it wins.
+
 **Stack:** Next.js 16 (App Router, `proxy.ts`), TypeScript strict, Tailwind 4, shadcn/ui, Supabase (Auth, Postgres, Storage, Realtime), Vercel, pnpm, Vitest, Playwright, pgTAP. Look up library APIs in Context7 before writing code that uses them.
 
 **Region:** Put Supabase and Vercel Functions in Mumbai, if the chosen plans offer it. The users are in India and the data is about minors.
@@ -108,17 +110,17 @@ docs/                   rls-matrix.md, decisions.md, progress.md, wireframes/
 
 **Data access**
 - Normal queries use the signed-in user's Supabase client, so RLS applies.
-- `lib/supabase/admin.ts` uses the secret key and bypasses RLS. Only three places may import it: account creation and status changes, the WhatsApp worker and webhook, and scheduled jobs. Add an ESLint rule that blocks it everywhere else.
+- `lib/supabase/admin.ts` uses the secret key and bypasses RLS. Only four places may import it: account creation and status changes, the WhatsApp worker and webhook, scheduled jobs, and the server file module in `features/files`. Add an ESLint rule that blocks it everywhere else.
 - State changes that must be all-or-nothing are Postgres functions: `publish_homework`, `submit_submission`, `publish_evaluation`, `return_submission`, `hide_message`, `transfer_student`. Each one checks the caller's role and assignment.
 - Policies share helper functions in a `private` schema: `is_active()`, `is_admin()`, `teaches(student, subject)`. Every policy starts with `is_active()`.
 
-**Files:** The browser uploads straight to Supabase Storage, not through a Vercel Function. Path: `{bucket}/{homework_id}/{student_id}/{version}/{uuid}.{ext}`.
+**Files:** The browser uploads straight to Supabase Storage with a signed link, not through a Vercel Function. Signed-in users have no Storage policies: with ordinary read access, a user could sign their own link with any lifetime, and it would outlive a transfer or suspension. The server file module signs 60-second links after the database has approved the user. Paths are in `design.md` section 5.1.
 
 **Chat:** Use Realtime Broadcast on private channels, sent by a database trigger. The broadcast carries only the message id and event type; the client then fetches the message through RLS.
 
 **Service worker:** Cache the app shell only, with our own rules; library defaults often cache pages and API responses. Never cache signed-in pages, API responses or signed URLs, because families share phones.
 
-**Environment variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_VERSION`, `APP_URL`. Task 4.8 adds the Turnstile keys.
+**Environment variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_VERSION`, `APP_URL`. Task 3.4 adds a key for the email fallback and task 4.8 the Turnstile keys.
 
 ---
 
@@ -194,7 +196,7 @@ then show me the wireframes, RLS matrix and open decisions for Gate 0. Do not st
 | ID | Task | Agent | Owns | After | Done when |
 |---|---|---|---|---|---|
 | 1.1 | All tables, enums, indexes, helper functions, RLS, audit triggers and private buckets, including the section 3 changes | Lead | `supabase/migrations/` | Gate 0 | `supabase db reset` runs clean |
-| 1.2 | Seed: 1 admin, 2 teachers, 4 students, 2 classes, one unassigned student, one suspended user | Lead | `supabase/seed.sql` | 1.1 | Every matrix column has a user |
+| 1.2 | Seed: 1 admin, 2 teachers, 4 students, 2 classes, one unassigned student, one suspended and one deactivated user | Lead | `supabase/seed.sql` | 1.1 | Every matrix column has a user |
 | 1.3 | Supabase clients, `proxy.ts`, role-based layouts, contracts and types, ESLint rule | Lead | shared files | 1.1 | Each role reaches only its own area |
 | 1.4 | pgTAP tests written from the **matrix**, without reading the policies | Builder | `supabase/tests/` | 1.2 | Every matrix cell has a test |
 | 1.5 | Login, logout, accept invite, forced change of temporary password, reset password, profile | Builder | `features/auth`, `app/(auth)` | 1.3 | No sign-up route; reset works locally |
@@ -227,7 +229,7 @@ creating a paid Supabase or Vercel resource. Stop at Gate 1 and report test resu
 | 2.5 | Student homework page: open PDF, add and review files, submit | Builder | `features/submissions`, `app/student/homework` | 2.2 | Shows server time; read-only afterwards |
 | 2.6 | Deadline reminder job | Builder | `features/reminders`, `app/api/jobs` | 2.1 | Running it twice notifies once |
 | 2.7 | Playwright tests for the loop | Builder | `e2e/homework.spec.ts` | 2.3, 2.5 | Passes on phone and desktop sizes |
-| 2.8 | List every database and storage call; flag any that bypass RLS | Searcher | read-only | 2.5 | Only the three allowed uses remain |
+| 2.8 | List every database and storage call; flag any that bypass RLS | Searcher | read-only | 2.5 | Only the four allowed uses remain |
 
 Run 2.2, 2.4 and 2.6 together, then 2.3 and 2.5, then 2.7 and 2.8.
 
@@ -252,7 +254,7 @@ This is the busiest week. The four modules don't depend on each other, so they r
 | 3.2 | Evaluation: open answers, marks, grade, feedback, publish, or return with new deadline | Builder | `features/evaluation`, `app/teacher/submissions` | 3.1 | Returning opens version 2; version 1 stays unchanged |
 | 3.3 | Chat for assigned pairs, with attachments and flagging | Builder | `features/chat`, chat routes | 3.1 | Live in both directions; stops when unassigned |
 | 3.4 | WhatsApp: queue worker, delivery webhook, sweep for stuck messages | Builder | `features/whatsapp`, `app/api/whatsapp`, `app/api/queues` | 3.1 | Tested against a fake Meta API |
-| 3.5 | In-app notifications: five types, unread count, mark as read | Builder | `features/notifications` | 3.1 | Each event notifies the right person once |
+| 3.5 | In-app notifications: six types, unread count, mark as read | Builder | `features/notifications` | 3.1 | Each event notifies the right person once |
 | 3.6 | Playwright test of the full six-step loop | Builder | `e2e/full-loop.spec.ts` | 3.2–3.5 | Passes, including one resubmission |
 | 3.7 | Attack chat, the webhook and evaluation access | Reviewer | read-only | 3.3, 3.4 | Findings fixed and tested |
 
