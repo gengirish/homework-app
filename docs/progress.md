@@ -3,7 +3,8 @@
 | Phase | Gate | State | Date |
 |---|---|---|---|
 | 0. Specs | 0: owner approves scope, wireframes and RLS matrix | Done. Approved by the owner | 14 Dec 2026 |
-| 1. Foundation | 1 | **In progress** | Started 14 Dec 2026 |
+| 1. Foundation | 1 | Done. The three gate conditions are met. CI has still never run (GitHub billing) | 14 Dec 2026 |
+| 2. Homework loop | 2 | **In progress** on the `phase-2` branch | Started 14 Dec 2026 |
 
 ## Phase 0
 
@@ -30,18 +31,11 @@
 | 1.8 Install as an app | Built. Not tried on a real phone |
 | 1.10 Independent review | Done. 1 critical, 2 medium and 2 low findings, all fixed. The critical one: guardian phone numbers could be worked out from the API's row estimates |
 
-**The final full check is not finished.** It was stopped on 14 Dec 2026 because this machine ran low on memory. Gate 1 stays open until it passes.
-
-| Check | On the final code (`860873e`) | Before that |
-|---|---|---|
-| Types, lint, unit tests | Pass (216 tests) | - |
-| `pnpm test:api` | Stopped after the database reset | 28 of 28 |
-| `pnpm db:lint`, `pnpm db:test`, `pnpm build` | Not run | Pass (3,894 assertions) |
-| `pnpm e2e` | Not run | Last full run, before the security fixes: 44 of 48, and the other 4 passed after fixes. Since the security fixes, only the sign-in tests at phone size: 10 of 10 |
+**Final full check, 14 Dec 2026, on `21c71a3`** (the last Phase 1 code plus the Phase 2 contracts and reminder job): types, lint, 241 unit tests, 28 API tests, 3,918 database assertions, build, and 50 browser tests at phone and desktop size all pass.
 
 **Checked by hand only:** a message sent while its chat is closing is refused and not stored.
 
-**Not built yet, on purpose:** the five `report_…` functions and `erase_content` (4.1), `claim_alert`, `record_alert_result`, `apply_alert_status`, `stuck_alerts` (phase 3), `create_deadline_reminders` (2.6).
+**Not built yet, on purpose:** the five `report_…` functions and `erase_content` (4.1), `claim_alert`, `record_alert_result`, `apply_alert_status`, `stuck_alerts` (phase 3).
 
 **Proven against the real local Auth, Storage and Realtime** (`pnpm test:api`):
 
@@ -52,6 +46,14 @@
 - What Auth gives away about existing accounts: see "Accepted risks" in `decisions.md`.
 
 **Still to measure:** what `has_live_session()` costs per query with 500 students (5.x, load test).
+
+## Phase 2
+
+| Task | State |
+|---|---|
+| 2.1 Contracts and database functions | Built |
+| 2.6 Deadline reminders | Built by the lead: only a few lines were left. **To prove on Vercel:** that the hourly schedule in `vercel.json` reaches the route, and that the route has no public address there |
+| Message when the connection drops | Fixed: it says to check the connection, instead of blaming our side |
 
 ## Online (since 14 Dec 2026)
 
@@ -68,8 +70,6 @@
 - **Applying settings:** `supabase config push` fails because of those templates. Until a mail sender exists, push a copy of `config.toml` without the three `[auth.email.template.*]` blocks.
 
 **Proven online:** all seven migrations apply; the linter finds nothing; the security advisor has no errors (its warnings are the functions people are meant to call and the 24-hour email links). Sign-up is refused. Row estimates are refused. A password change that skips our server is refused. A token stops working at sign-out. Teachers see only their students and no contact details. Admin, teacher, student and suspended student each land on the right page at phone size.
-
-**Found online:** when the network fails during sign-in, the app says "Something went wrong on our side". It should say to check the connection. Fix in phase 2.
 
 ## To set on the hosted project (not in `config.toml`)
 
