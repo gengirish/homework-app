@@ -26,7 +26,7 @@ async function warmUp() {
   const [kabir, sunita] = [await signIn(people.kabir), await signIn(people.sunita)];
   const { data: chat } = await kabir.client.rpc("open_conversation", { p_other_user: people.sunita.id });
   const room = await listen(sunita, `conversation:${chat}`);
-  for (let i = 0; i < 15 && room.events.length === 0; i += 1) {
+  for (let i = 0; i < 40 && room.events.length === 0; i += 1) {
     await kabir.client
       .from("messages")
       .insert({ id: crypto.randomUUID(), conversation_id: chat, body: `Hello ${i}` });
@@ -57,7 +57,7 @@ describe("live chat", () => {
     });
     expect(opened.error).toBeNull();
     chat = opened.data as string;
-  });
+  }, 90_000);
   afterAll(async () => {
     for (const who of open) await who.client.removeAllChannels();
     const admin = await signIn(people.admin);

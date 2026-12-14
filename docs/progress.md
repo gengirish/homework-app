@@ -52,8 +52,24 @@
 | Task | State |
 |---|---|
 | 2.1 Contracts and database functions | Built |
+| 2.2 File library | Built: uploads go straight to Storage, the server checks the stored file, links live 60 seconds |
+| 2.4 Student dashboard | Built. "Overdue" is decided by the database's clock |
+| 2.3 Teacher's homework and groups | Being built |
+| 2.5 Student's homework page | Being built |
 | 2.6 Deadline reminders | Built by the lead: only a few lines were left. **To prove on Vercel:** that the hourly schedule in `vercel.json` reaches the route, and that the route has no public address there |
 | Message when the connection drops | Fixed: it says to check the connection, instead of blaming our side |
+
+**Added to the database in phase 2** (three migrations, not yet on the hosted project):
+
+- `save_homework`: a draft and its targets are saved in one step. Before, a draft that named a student who had since left the teacher could never be published, because the teacher couldn't see or remove that target.
+- `count_homework_audience`, `my_students`, `my_homework_counts`: facts a teacher's screen can't work out alone, or would get wrong past the API's limit of 1,000 rows.
+- `create_deadline_reminders`: the hourly job.
+
+**Last full check, 14 Dec 2026, on `68abbbc`:** types, lint, 355 unit tests, 33 API tests, 3,990 database assertions, build, and 50 browser tests all pass.
+
+**Proven against the real local Storage:** an upload link can't overwrite a file that was checked; a disguised program and a long cache time are refused.
+
+**Still to prove at gate 2:** a 60-second link really expires on the hosted project; iPhone HEIC photos, compressing and opening files on real phones; the reminder schedule on Vercel.
 
 ## Online (since 14 Dec 2026)
 
