@@ -1,0 +1,137 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { beforeAll, expect, test } from "vitest";
+
+import { anonymous, maths, people, server, signIn } from "./helpers";
+
+/*
+ * The homework loop against the real Storage, Auth and API: what the app relies on, and can't be
+ * shown by the unit tests or by pgTAP.
+ */
+const class8 = "00000000-0000-4000-8000-000000000108";
+const section8A = "00000000-0000-4000-8000-000000000181";
+const pdf = () => new Blob(["%PDF-1.4\n% an invented worksheet\n%%EOF"], { type: "application/pdf" });
+
+let anil: SupabaseClient;
+let riya: SupabaseClient;
+let kabir: SupabaseClient;
+
+beforeAll(async () => {
+  anil = (await signIn(people.anil)).client;
+  riya = (await signIn(people.riya)).client;
+  kabir = (await signIn(people.kabir)).client;
+});
+
+/** Unwraps a result, and fails the test with the code only. */
+async function must<T>(result: PromiseLike<{ data: T; error: { code?: string; message: string } | null }>) {
+  const { data, error } = await result;
+  if (error) throw new Error(`${error.code}: ${error.message}`);
+  return data as NonNullable<T>;
+}
+
+/** Uploads as the browser does: the database picks the path, the server signs, the browser sends. */
+async function upload(who: SupabaseClient, kind: string, parent: string, file: Blob) {
+  const [place] = await must(
+    who.rpc("prepare_upload", { p_kind: kind, p_parent_id: parent, p_mime: file.type, p_size: file.size }),
+  );
+  const ticket = await must(server.storage.from(place.bucket).createSignedUploadUrl(place.path));
+  const send = () =>
+    anonymous().storage.from(place.bucket).uploadToSignedUrl(place.path, ticket.token, file, {
+      contentType: file.type,
+      cacheControl: "0",
+    });
+  expect((await send()).error).toBeNull();
+  const info = await must(server.storage.from(place.bucket).info(place.path));
+  return { ...place, info, send } as { bucket: string; path: string; info: typeof info; send: typeof send };
+}
+
+async function publish(title: string, deadline: Date) {
+  const { id } = await must(
+    anil
+      .from("homework")
+      .insert({ subject_id: maths, title, deadline: deadline.toISOString(), max_marks: 20 })
+      .select("id")
+      .single(),
+  );
+  await must(anil.from("homework_targets").insert({ homework_id: id, class_id: class8, section_id: section8A }).select("id"));
+  const file = await upload(anil, "homework_pdf", id, pdf());
+  const attached = await server.rpc("attach_homework_pdf", {
+    p_user_id: people.anil.id, p_homework_id: id, p_path: file.path, p_object_id: file.info.id, p_size: file.info.size,
+  });
+  expect(attached.error).toBeNull();
+  return { id: id as string, file, recipients: await must(anil.rpc("publish_homework", { p_homework_id: id })) };
+}
+
+/** What the dashboard asks: the database's own clock decides (R5.2). */
+const overdueIds = async (who: SupabaseClient) =>
+  (await must(who.from("homework_recipients").select("homework_id").lt("due_at", "now"))).map((row) => row.homework_id);
+
+test("the six steps up to handing in, through the API", async () => {
+  const work = await publish("Fractions worksheet 1", new Date(Date.now() + 3 * 86_400_000));
+  // Riya, Kabir and Tara. Om is suspended, so he isn't given it.
+  expect(work.recipients).toBe(3);
+
+  // What the file check reads (design.md 5.2).
+  expect(work.file.info).toMatchObject({ size: pdf().size, contentType: "application/pdf" });
+  expect(work.file.info.id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(work.file.info.cacheControl).toMatch(/^(no-cache|no-store|max-age=0)$/);
+  // The same link can't replace the file that was checked.
+  expect((await work.file.send()).error).not.toBeNull();
+
+  const submission = await must(riya.rpc("start_submission", { p_homework_id: work.id }));
+  expect(await must(riya.rpc("start_submission", { p_homework_id: work.id }))).toBe(submission);
+  expect((await riya.rpc("submit_submission", { p_submission_id: submission })).error?.message).toBe("no_files");
+
+  const page = await upload(riya, "submission_file", submission, pdf());
+  const attached = await server.rpc("attach_submission_file", {
+    p_user_id: people.riya.id, p_submission_id: submission, p_path: page.path,
+    p_object_id: page.info.id, p_mime: "application/pdf", p_size: page.info.size,
+  });
+  expect(attached.error).toBeNull();
+
+  // Her teacher sees nothing of a draft, and her classmate never sees any of it.
+  for (const other of [anil, kabir]) {
+    expect(await must(other.from("submissions").select("id").eq("id", submission))).toEqual([]);
+    expect(await must(other.from("submission_files").select("id").eq("submission_id", submission))).toEqual([]);
+  }
+
+  const [first] = await must(riya.rpc("submit_submission", { p_submission_id: submission }));
+  expect(first.is_late).toBe(false);
+  // The second tap changes nothing (R6.13).
+  expect((await riya.rpc("submit_submission", { p_submission_id: submission })).error?.message).toBe("already_submitted");
+  const [row] = await must(anil.from("submissions").select("status, submitted_at").eq("id", submission));
+  expect(row).toEqual({ status: "submitted", submitted_at: first.submitted_at });
+  expect(await must(kabir.from("submissions").select("id").eq("id", submission))).toEqual([]);
+});
+
+test("R5.2 homework becomes overdue when the database's clock passes the deadline, with no job", async () => {
+  const work = await publish("Due almost at once", new Date(Date.now() + 4_000));
+  const later = await publish("Due later", new Date(Date.now() + 86_400_000));
+  await expect.poll(() => overdueIds(riya), { timeout: 15_000, interval: 500 }).toContain(work.id);
+  expect(await overdueIds(riya)).not.toContain(later.id);
+});
+
+test("the dashboard's read joins homework and subject, and the teacher's name can be read", async () => {
+  const work = await publish("Geometry", new Date(Date.now() + 86_400_000));
+  const row = await must(
+    riya
+      .from("homework_recipients")
+      .select("teacher_id, homework:homework!homework_recipients_homework_id_fkey(title, max_marks, subject:subjects(name))")
+      .eq("homework_id", work.id)
+      .single(),
+  );
+  expect(row).toEqual({
+    teacher_id: people.anil.id,
+    homework: { title: "Geometry", max_marks: 20, subject: { name: "Maths" } },
+  });
+  const teacher = await must(riya.from("profiles").select("full_name").eq("id", people.anil.id).single());
+  expect(teacher.full_name).toBe("Anil Deshpande");
+});
+
+test("a student who wasn't given a homework gets the same answer as for one that doesn't exist", async () => {
+  const work = await publish("Not for class 9", new Date(Date.now() + 86_400_000));
+  const isha = (await signIn(people.isha)).client;
+  for (const id of [work.id, crypto.randomUUID()]) {
+    expect(await must(isha.from("homework").select("id").eq("id", id))).toEqual([]);
+    expect((await isha.rpc("start_submission", { p_homework_id: id })).error?.message).toBe("not_found");
+  }
+});

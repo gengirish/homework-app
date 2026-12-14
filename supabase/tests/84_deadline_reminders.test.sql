@@ -54,7 +54,10 @@ select t.xe('a returned version has its own key, so an earlier reminder does not
   '1|reminder:' || t.id('r_back') || ':2');
 select t.xe('the payload holds the homework id and nothing else', 'service', $$select public.create_deadline_reminders()$$,
   $$select string_agg(distinct k, ',') from public.notifications n, jsonb_object_keys(n.payload) k where n.type = 'deadline_reminder'$$, null, '1|homework_id');
-select t.x('it returns how many it made', 'service', $$select 1 where public.create_deadline_reminders() = 5$$, '1');
+-- Counted, not a fixed number: the database can hold other homework, such as what the API tests leave behind.
+select t.xe('it returns how many it made', 'service', $$select set_config('tap.made', public.create_deadline_reminders()::text, true)$$,
+  $$select (count(*) = current_setting('tap.made')::bigint and count(*) >= 5)::text from public.notifications where type = 'deadline_reminder' and created_at = now()$$,
+  null, '1|true');
 
 select * from finish();
 rollback;
