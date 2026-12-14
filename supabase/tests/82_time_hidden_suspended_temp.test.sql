@@ -189,7 +189,10 @@ select t.afters('M-temp-password-10/AT: ... and a notification row', t.ready_hw(
   $$select count(*)::text from public.notifications where user_id = t.id('st_temp') and payload->>'homework_id' = t.id('hw_draft')::text$$, '1');
 select t.afters('M-temp-password-11/AD: assigns a teacher with a temporary password', null, t.steps('adm', $$insert into public.teacher_assignments (teacher_id, subject_id, class_id, section_id) values (t.id('t_temp'), t.id('math'), t.id('class'), t.id('sb'))$$),
   $$select count(*)::text from public.teacher_assignments where teacher_id = t.id('t_temp') and section_id = t.id('sb')$$, '1');
-select t.x('M-temp-password-11/AD: needs_teacher() is allowed (it answers, with rows)', 'adm', $$select 1 from public.needs_teacher() limit 1$$, '1');
+select t.after('M-temp-password-11/AD: open work of a teacher with a temporary password, who still teaches her, isn''t in needs_teacher()', null,
+  t.steps('setup', $$update public.homework_recipients set teacher_id = t.id('t_temp') where homework_id = t.id('hw_pub2') and student_id = t.id('s1')$$), 'adm', $$select 1 from public.needs_teacher() where homework_id = t.id('hw_pub2') and student_id = t.id('s1')$$, '0');
+select t.after('M-temp-password-11/AD: ... and the same work is there once that teacher''s assignment has ended', null,
+  t.steps('setup', $$update public.homework_recipients set teacher_id = t.id('t_temp') where homework_id = t.id('hw_pub2') and student_id = t.id('s1')$$, 'setup', $$update public.teacher_assignments set ended_at = now() where id = t.id('a_temp')$$), 'adm', $$select 1 from public.needs_teacher() where homework_id = t.id('hw_pub2') and student_id = t.id('s1')$$, '1');
 select t.x('M-temp-password-11/AD: ... and lists no work only because of the flag (the temporary-password student)', 'adm', $$select 1 from public.needs_teacher() where student_id = t.id('st_temp')$$, '0');
 select t.x('M-temp-password-12/AT: their conversations are open (nothing closed because of the flag): the pair with st_temp', 'adm', $$select 1 from public.conversations where id = t.id('c_su_sttemp') and closed_at is null$$, '1');
 select t.x('M-temp-password-12/AT: ... the one of the teacher with a temporary password', 'adm', $$select 1 from public.conversations where id = t.id('c_su_ttemp') and closed_at is null$$, '1');

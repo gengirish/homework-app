@@ -107,6 +107,9 @@ begin
     'consent.given', 'student_contacts', p_student_id::text, null,
     jsonb_build_object('method', p_method, 'language', p_language, 'whatsapp_opt_in', coalesce(p_opt_in, false))
   );
+exception when check_violation or not_null_violation then
+  -- Postgres puts the whole row, contact details included, in the detail of this error (M-leak-10).
+  raise exception 'invalid_value';
 end;
 $$;
 
@@ -211,6 +214,9 @@ begin
   perform private.audit(
     'user.created', 'profiles', p_user_id::text, null, jsonb_build_object('role', p_role), null, p_actor
   );
+exception when check_violation or not_null_violation then
+  -- Postgres puts the whole row, contact details included, in the detail of this error (M-leak-10).
+  raise exception 'invalid_value';
 end;
 $$;
 

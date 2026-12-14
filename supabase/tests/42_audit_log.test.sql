@@ -101,13 +101,13 @@ select is((select count(*) from public.audit_log a join public.student_contacts 
 -- 09 log_admin_event accepts two actions only ---------------------------------------------------------------------
 select t.xe('M-audit_log-09/AD: user.invite_sent with a target user and no details is accepted', 'adm',
   $$select public.log_admin_event(p_action => 'user.invite_sent', p_target_user => t.id('s2'))$$,
-  $$select count(*)::text from public.audit_log where action = 'user.invite_sent'$$, null, '1|1');
+  $$select count(*)::text from public.audit_log where action = 'user.invite_sent' and actor_id = t.id('adm')$$, null, '1|1');
 select t.xe('M-audit_log-09/AD: report.exported with the allowed keys and no target is accepted', 'adm',
   $$select public.log_admin_event(p_action => 'report.exported', p_details => jsonb_build_object('report', 'homework_status', 'from', '2026-01-01', 'to', '2026-03-31', 'class_id', t.id('class'), 'subject_id', t.id('math'), 'teacher_id', t.id('tA')))$$,
-  $$select count(*)::text from public.audit_log where action = 'report.exported'$$, null, '1|1');
+  $$select count(*)::text from public.audit_log where action = 'report.exported' and actor_id = t.id('adm')$$, null, '1|1');
 select t.xe('M-audit_log-09/AD: report.exported with a subset of the keys is accepted', 'adm',
   $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"homework_status"}')$$,
-  $$select count(*)::text from public.audit_log where action = 'report.exported'$$, null, '1|1');
+  $$select count(*)::text from public.audit_log where action = 'report.exported' and actor_id = t.id('adm')$$, null, '1|1');
 select t.x('M-audit_log-09/AD: any other action gives bad_action', 'adm', $$select public.log_admin_event(p_action => 'user.deleted', p_target_user => t.id('s1'))$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: an action the system writes itself is refused too', 'adm', $$select public.log_admin_event(p_action => 'message.hidden', p_target_user => t.id('s1'))$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: an extra key in report.exported gives bad_action', 'adm',

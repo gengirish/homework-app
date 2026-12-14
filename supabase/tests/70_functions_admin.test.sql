@@ -93,7 +93,11 @@ select t.xe('M-function-05/AD: tA taught her only through the old section: the c
   $$select * from public.move_student(t.id('s2'), t.id('sb'), 77, false)$$,
   $$select (closed_at is not null)::text from public.conversations where id = t.id('c_s2')$$, null, '1|true');
 select t.xaud('M-function-05/AD: writes an audit entry about the student', 'adm', $$select * from public.move_student(t.id('s2'), t.id('sb'), 77, false)$$, t.id('s2')::text, '1|true');
-select t.x('M-function-05/AD: same_section when the student is already in that section', 'adm', $$select * from public.move_student(t.id('s2'), t.id('sa'), 77, false)$$, 'E:P0001:same_section');
+select t.x('M-function-05/AD: same_section when the student is already in that section', 'adm', $$select * from public.move_student(t.id('s2'), t.id('sa'), null, false)$$, 'E:P0001:same_section');
+select t.xe('M-function-05/AD: the same section with a new roll number corrects the number, and the chat stays open', 'adm',
+  $$select * from public.move_student(t.id('s2'), t.id('sa'), 77, false)$$,
+  $$select (select string_agg(roll_number::text, ',') from public.class_members where student_id = t.id('s2') and ended_at is null)
+    || '/' || (select (closed_at is null)::text from public.conversations where id = t.id('c_s2'))$$, null, '1|77/true');
 select t.x('M-function-05/AD: roll_number_taken for a number used in the new section', 'adm', $$select * from public.move_student(t.id('s2'), t.id('sb'), 91, false)$$, 'E:P0001:roll_number_taken');
 select t.x('M-function-05/AD: a student that doesn''t exist gives not_found', 'adm', $$select * from public.move_student(gen_random_uuid(), t.id('sb'), 77, false)$$, 'E:P0001:not_found');
 select t.x('M-function-05/AD: a target that is a teacher gives not_found', 'adm', $$select * from public.move_student(t.id('tA'), t.id('sb'), 77, false)$$, 'E:P0001:not_found');

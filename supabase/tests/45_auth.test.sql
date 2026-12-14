@@ -143,8 +143,6 @@ select t.x('M-auth-09/XS: the table owner cannot get around it either', 'su', $$
 select t.x('M-auth-09/OS: and the case of the address does not matter (upper case is a new value)', 'su', $$update auth.users set email = 'TAP-S1@EXAMPLE.COM' where id = t.id('s1')$$, 'E:P0001:email_change_refused');
 select t.x('M-auth-09/AD: clearing a pending change is always allowed', 'su', $$update auth.users set email_change = '', email_change_token_new = '' where id = t.id('s1')$$, '1');
 select t.x('M-auth-09/AT: a new password without approval is refused', 'su', $$update auth.users set encrypted_password = 'x2' where id = t.id('s1')$$, 'E:P0001:password_change_refused');
-select t.x('M-auth-09/AT: with an approval it is allowed, once', 'su',
-  $$with ok as (select public.approve_password_change(t.id('s1'))) update auth.users set last_sign_in_at = now() from ok where id = t.id('s1')$$, '1');
 select public.approve_password_change(t.id('s1'));
 select is((select count(*) from auth.sessions where user_id = t.id('s1')), 0::bigint, 'M-approved_password_changes-01/AT: the approval ends every session first');
 update auth.users set encrypted_password = 'x3' where id = t.id('s1');

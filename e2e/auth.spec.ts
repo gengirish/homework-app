@@ -181,3 +181,26 @@ test("the profile shows your own details and changes only the password (R1.11)",
   await expect(main.locator("input:not([type=checkbox])")).toHaveCount(3);
   await expectNoSidewaysScroll(page);
 });
+
+test("a reset link is refused for an address that can't receive the school's mail (M-suspended-17)", async ({ page }) => {
+  const person = await makePerson("student", true);
+  const marked = await server.rpc("require_password_change", {
+    p_actor: adminId,
+    p_user_id: person.id,
+    p_email_deliverable: false,
+  });
+  expect(marked.error).toBeNull();
+  // Anyone can make Auth send this link, and the address may belong to a stranger.
+  const link = await server.auth.admin.generateLink({ type: "recovery", email: person.email });
+  await page.goto(`/auth/confirm?token_hash=${link.data.properties!.hashed_token}&type=recovery`);
+  await page.getByLabel("New password", { exact: true }).fill(next);
+  await page.getByLabel("Type it again").fill(next);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("This link has stopped working", { exact: true })).toBeVisible();
+
+  await signIn(page, person.email, next);
+  await expect(page.getByText("We could not sign you in")).toBeVisible();
+  // The temporary password the school gave still works, and must still be changed.
+  await signIn(page, person.email, password);
+  await expect(page.getByLabel("Temporary password")).toBeVisible();
+});
