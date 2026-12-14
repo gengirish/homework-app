@@ -414,8 +414,8 @@ Step 1 looks at status only. A teacher who hasn't yet changed a temporary passwo
 | Helper (schema `private`) | True when |
 |---|---|
 | `may_act(user)` | That person's `profiles.status` is `active` **and** `must_change_password` is false |
-| `has_live_session()` | The `session_id` in the caller's token still exists in `auth.sessions` and belongs to the caller. False when the token has no `session_id` (C44) |
-| `is_active()` | `may_act` and `has_live_session()` are both true for the caller. Read from the tables on every query; from the token it takes only the user id and the session id |
+| `has_live_session()` | The `session_id` in the caller's token still exists in `auth.sessions` and belongs to the caller, and the token's `amr` claim shows a sign-in with a password. False when the token has no `session_id` (C44), or when the session came from an emailed link or code (K4 in `decisions.md`) |
+| `is_active()` | `may_act` and `has_live_session()` are both true for the caller. Read from the tables on every query; from the token it takes only the user id, the session id and how the person signed in |
 | `is_admin()` | `is_active()`, and the caller is an admin |
 | `assigned_as(teacher, student, subject)` | Steps 2 and 3 only, whatever the two people's status |
 | `teaches_as(teacher, student, subject)` | All three steps, for a named teacher |
@@ -669,7 +669,7 @@ Every function in `public` has a fixed empty `search_path`, can't be run by sign
 |---|---|---|---|
 | `my_account()` | Anyone signed in, whatever their status or password flag | Returns only the caller's own role, names, status and `must_change_password`. It lets the app explain a suspended account or ask for a new password | – |
 | `admin_user_flags()` | Admin | Returns `must_change_password` and `email_deliverable` per user | – |
-| `set_user_status(user, status, reason)` | Admin | Changes another user's status. Audit. The server then also blocks the login in Auth and ends sessions, as a second layer | `not_allowed` (self, or the last admin for whom `may_act` is true). Locks the admin rows first, so two admins can't suspend each other at once |
+| `set_user_status(user, status, reason)` | Admin | Changes another user's status. Audit. Turning an account back on ends its old sessions, so the person signs in again. The login is not banned in Auth, because Auth would then reveal it to anyone (F3 in `decisions.md`) | `not_allowed` (self, or the last admin for whom `may_act` is true). Locks the admin rows first, so two admins can't suspend each other at once |
 | `set_guardian_consent(student, given, method, language, opt_in)` | Admin | Records or withdraws consent with DB time. Withdrawing turns opt-in off | `phone_required` |
 | `move_student(student, to_section, roll_number, move_open)` | Admin | Ends the current class membership and starts the new one. A null section only ends it. Also used for first placement. With `move_open`, each open homework whose teacher no longer teaches the student goes to the teacher who now teaches that subject, if there is exactly one; otherwise it is left and counted. Direct assignments stay | `same_section`, `section_archived`, `roll_number_taken` |
 | `replace_teacher(assignment, to_teacher, move_open)` | Admin | Ends an assignment and creates the same one for the new teacher. With `move_open`, open homework the old teacher can no longer handle goes to the new one | `already_assigned`, `teacher_inactive` |
@@ -706,7 +706,7 @@ Run only with the secret key. Those that act for a person take that person's id 
 
 The three file functions can raise `not_found`, `wrong_state`, `file_changed` and `file_missing`, plus `too_many_files` for answers and `rate_limited` for chat.
 
-### 7.4 Login email changes
+### 7.4 Login email and password changes
 
 Supabase Auth lets a signed-in user ask to change their own email, outside our policies. The Auth server uses one database role for that call and for our server's admin call, so a trigger can't tell them apart by role. An approval row tells them apart instead (C33).
 
@@ -715,13 +715,15 @@ Supabase Auth lets a signed-in user ask to change their own email, outside our p
 3. A `before update` trigger on `auth.users` looks at `email` and `email_change` (the pending address). It also refuses any non-empty `phone` or `phone_change`, because nobody signs in by phone (C46). If either email field changes to a new, non-empty value, it needs an unexpired approval for that user and exactly that address. Otherwise it raises `email_change_refused` and the whole update fails. Clearing a pending change is always allowed.
 4. When `email` itself changes, the trigger uses up the approval, copies the address to `student_contacts` (students), sets `email_deliverable` to true, and writes the audit entry with the approving admin and no address.
 
+When the email does change, the same trigger ends every session of that login, so nobody stays signed in under the old address.
+
+**Passwords work the same way.** Auth lets anyone with a live session set a new password without the old one (K5). So the trigger also refuses a password change that has no row in `private.approved_password_changes`, unless the login had no password yet. The server calls `approve_password_change(user)` first. Only `service_role` can run it. It ends every session of that user, and the approval lasts one minute and works once. `setPassword()` in `src/features/auth/set-password.ts` is the only code that sets a password.
+
 The trigger acts only on updates, so creating accounts isn't affected.
 
-**To be proven in task 1.1:**
+**Proven in Phase 1** against the local Auth server (`tests/api/auth.test.ts`). What Auth still tells people about taken addresses is recorded under "Accepted risks" in `docs/decisions.md`. The same tests must pass on the hosted project.
 
-- That our migrations may create this trigger, and that it fires for both kinds of call.
-- That the trigger's error makes the Auth call fail cleanly and leaves nothing pending.
-- What a user sees when they try an address that is already taken. Auth may look for duplicates **before** it updates the row. The trigger can't stop that answer, so a teacher could still learn that a guessed address has an account. If so, look for an Auth setting that turns the call off, or record it as an accepted risk.
+**Counts.** PostgREST can return the query planner's row estimate, and the planner ignores RLS, so an estimate can reveal whether a private value exists. `private.check_request()` runs before every API request and refuses `planned` and `estimated` counts. Statistics are also turned off on the private columns.
 
 ---
 
@@ -910,7 +912,7 @@ sequenceDiagram
 | 5 | Time from the database | `submitted_at = now()` in `submit_submission`. No time argument, and no write access to the column | The screen shows the time that came back |
 | 6 | Only admins hide or delete messages | No update or delete rights on `messages`. `hide_message` checks `is_admin` and writes the original to `audit_log` in the same step | `audit_log` is append-only. Erasure is the single, recorded exception (C14) |
 | 7 | Files never public | Private buckets, and no Storage policies for users. The file's row must be readable first | Links last 60 seconds and are never logged or cached by the app. Files have a cache time of 0, to be tested on the hosted project |
-| 8 | Suspension works at once | `is_active()` comes first in every policy and function, and reads the table, not the token. Triggers send no live events to someone who can't act | Login blocked and sessions ended in Auth. A link already issued lives up to 60 seconds |
+| 8 | Suspension works at once | `is_active()` comes first in every policy and function, and reads the table, not the token. Triggers send no live events to someone who can't act | No second layer in Auth (F3). A link already issued lives up to 60 seconds |
 
 ---
 
@@ -954,7 +956,7 @@ The lead accepted C1 to C28 as the working design on 13 Dec 2026, with changes t
 | C30 | Who gets live events? (D-03) | Only people who can act, checked for every event. Admins don't join chats; their screen fetches. `message_hidden` goes to each person's own channel | Supabase keeps an open channel alive after access ends | Accept ids leaking until the token expires |
 | **C31** | Can a link outlive its 60 seconds through a cache? (D-05) | Files are uploaded with a cache time of 0, and the server refuses more than 60 seconds. **Not proven until tested on the hosted project, at Gates 2 and 4** | Supabase's CDN may serve a cached copy after the link has expired | Accept up to an hour |
 | C32 | A photo that still holds its location? (D-06) | The server refuses it. Photos inside a PDF aren't checked | It would give a teacher the student's home address | Strip it on the server instead, which needs an image library |
-| C33 | Can users change their own login email? (D-07) | No. A trigger refuses any change the server didn't approve first. **To be proven in task 1.1.** It may not stop Auth from saying that an address is taken | The school would lose track of the account | Allow it and copy the new address |
+| C33 | Can users change their own login email? (D-07) | No. A trigger refuses any change the server didn't approve first. It can't stop Auth from saying that an address is taken | The school would lose track of the account | Allow it and copy the new address |
 | C34 | What may the app write in the audit log? (D-08) | Two actions, with ids and report filters only | Free text could store an email that nobody can remove | – |
 | C35 | How do we know the linked file is the one checked? (D-09) | The object's id is compared while linking. And the server never deletes a file because of a path sent by the browser | Closes a swap between check and link. The second part stops a student from deleting a locked file | – |
 | C36 | Can teachers see their ended assignments? (D-10) | No | Rule 1: only students assigned now | Show them without the student |
@@ -967,5 +969,5 @@ The lead accepted C1 to C28 as the working design on 13 Dec 2026, with changes t
 | C43 | When is a removed or replaced file deleted? (O-10) | Only by the sweep, more than 24 hours after upload. Erasure (section 9) is the one exception | Deleting at once would free the path while the 2-hour upload link still works, and an unchecked file could take its place | – |
 | C44 | Does a token still work after its session has ended? (O-11) | No. Every query checks that the session exists. The change-password page also checks with `getUser()` and asks for the temporary password | Otherwise an old token starts working again once the real user has chosen a new password. Signing out also takes effect at once | Rely on short token lifetimes |
 | C45 | Can a photo carry data after its end? (O-12) | No. It is refused with `photo_location` | Some phones put a video with its own location there | Accept the risk |
-| C46 | Can a user put a phone number on their login? (O-13) | No. The trigger refuses it. **To be proven in task 1.1** | It would sit outside `student_contacts` | – |
+| C46 | Can a user put a phone number on their login? (O-13) | No. The trigger refuses it | It would sit outside `student_contacts` | – |
 | C47 | Can an admin act as someone else by setting a temporary password? (O-14) | Yes. Accepted for the first release, like C21. The log shows who set it, and the person can no longer sign in with their old password | Admins need it for students whose address can't receive mail | Allow it only for those students |

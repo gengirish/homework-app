@@ -1,0 +1,7 @@
+<p>Hello{{ with .Data.first_name }} {{ . }}{{ end }},</p>
+<p>Your school has made an account for you on the homework app.</p>
+<p>To start, open this link and choose a password:</p>
+<p><a href="{{ .SiteURL }}/auth/confirm?type=invite&token_hash={{ .TokenHash }}">Choose my password</a></p>
+<p>The link works once and stops working after 24 hours. If it has stopped, ask your school office to send a new one.</p>
+<p>After you choose a password, you can sign in at <a href="{{ .SiteURL }}">{{ .SiteURL }}</a>.</p>
+<p>If you were not expecting this email, you can ignore it. Nothing happens until you open the link.</p>

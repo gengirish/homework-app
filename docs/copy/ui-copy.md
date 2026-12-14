@@ -54,6 +54,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | common.install_ios_title | Add the app to your iPhone home screen |
 | common.install_ios_steps | 1. Open this page in Safari. 2. Tap the Share button, the square with an arrow. 3. Scroll down and tap Add to Home Screen. 4. Tap Add. The app now appears with your other apps. |
 | common.install_ios_why | This lets the app open like any other app. |
+| common.install_button | Install the app |
 | common.install_dismiss | Not now |
 | common.install_done | The app is on your home screen. |
 | common.install_shared_phone | If other people use this phone, sign out when you finish. |
@@ -83,6 +84,8 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | auth.reset.new_rules | Use at least 10 characters. A few words together make a good password. |
 | auth.password.rules | Use at least 10 characters. A few words together make a good password. |
 | auth.password.error_short | Your password needs at least 10 characters. |
+| auth.password.error_current | That is not your current password. Try again. |
+| auth.password.changed | Your password is changed. |
 | auth.reset.new_error_weak | That password is too easy to guess. Try a longer one. |
 | auth.reset.new_error_mismatch | The two passwords are not the same. Type them again. |
 | auth.reset.new_success | Your password is changed. Sign in with the new one. |
@@ -118,7 +121,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.users.temp_password_success | The temporary password is set. Give it to {name} in person. |
 | admin.users.suspend_confirm | Pause the account for {name}? They will be signed out straight away and cannot sign in until you turn it back on. |
 | admin.users.suspend_success | The account for {name} is paused. |
-| admin.users.unsuspend_success | The account for {name} is active again. |
+| admin.users.unsuspend_success | The account for {name} is active again. {name} must sign in again on every device. |
 | admin.users.deactivate_confirm | Close the account for {name}? They lose access at once. Their past work and messages stay on record. |
 | admin.users.deactivate_success | The account for {name} is closed. |
 | admin.users.contacts_title | Contact details and consent |
@@ -132,10 +135,20 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.users.error_phone_required | Add the guardian's WhatsApp number before you record consent. |
 | admin.users.error_not_allowed | You cannot do that. You cannot pause or close your own account, or the last active admin. |
 | admin.users.email_change_title | Change login email |
-| admin.users.email_change_help | {name} will sign in with the new address from now on. The old address stops working at once. We do not send {name} a message, so please tell them yourself. Teachers never see this address. |
+| admin.users.email_change_help | {name} will sign in with the new address from now on. The old address stops working at once, and {name} is signed out everywhere. We do not send {name} a message, so please tell them yourself. Teachers never see this address. |
 | admin.users.email_change_confirm | Change the login email for {name}? They must use the new one the next time they sign in. |
 | admin.users.email_change_success | The login email for {name} is changed. Tell {name} to sign in with the new one. The change is recorded, without the address. |
 | admin.users.email_change_refused | We could not change this email. Nothing was changed. Try again. If it keeps happening, ask the person who looks after this app. |
+| admin.users.search_hint | Email search finds students only. For teachers and admins, search by name. |
+| admin.users.create_error_not_made | The account was not made, so no one can sign in with it. Check the email and try again. |
+| admin.users.create_class_missing | The account for {name} is made, but the class could not be set. Open the Classes page and place {name} there. |
+| admin.users.invite_not_pending | {name} has already chosen a password, so there is nothing to resend. |
+| admin.users.error_no_mail | This address cannot receive mail. Set a temporary password instead. |
+| admin.users.reset_invite_pending | {name} has not accepted the invite yet. Send a new invite instead. |
+| admin.users.reset_sent | A password reset email is on its way to {name}. |
+| admin.users.temp_password_error | {name} must now change the password, but the new temporary password was not set. Try again. |
+| admin.users.temp_password_error_own | You cannot set a temporary password for your own account. |
+| admin.users.error_phone_in_use | The guardian's number cannot be removed while WhatsApp alerts are on. Withdraw consent first. |
 
 ## 3. Admin: classes and allocation (`admin.classes`)
 
@@ -180,6 +193,17 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.classes.reassign_confirm | Give {count} students' copies of {title} to {teacher}? {teacher} will be able to see and mark their work. |
 | admin.classes.reassign_success | {teacher} now has {count} students' work to mark. |
 | admin.classes.transfer_result_left | {moved} pieces of homework were moved. {left} are waiting for a teacher, and are in the Needs a teacher list. |
+| admin.classes.error_archived | That class, section or subject is archived. Choose another, or bring it back first. |
+| admin.classes.move_success | {student} is now in {section}. |
+| admin.classes.remove_success | {student} is now in no section. |
+| admin.classes.replace_success | {new_teacher} now takes over from {old_teacher}. |
+| admin.classes.move_open_none | Also move open homework to the new teachers, where one teacher takes over. |
+| admin.classes.move_open_one | Also move 1 open homework item to the new teachers, where one teacher takes over. |
+| admin.classes.move_open_many | Also move up to {count} open homework items to the new teachers, where one teacher takes over. |
+| admin.classes.replace_open_none | Also move open homework to {teacher}. |
+| admin.classes.replace_open_one | Also move 1 open homework item to {teacher}. |
+| admin.classes.replace_open_many | Also move {count} open homework items to {teacher}. |
+| admin.classes.move_open_hint | If you leave this off, the homework waits under "Needs a teacher" until you give it to someone. |
 
 ## 4. Admin: chat moderation (`admin.moderation`)
 
@@ -452,6 +476,7 @@ Every code raised by the database functions that a person can meet, and the key 
 | photo_location | file checks | error.photo_location |
 | file_too_large | prepare_upload, file checks | error.file_too_large (or student.homework.file_error_too_large) |
 | rate_limited | prepare_upload, chat | error.rate_limited |
+| archived | adding an assignment to an archived class, section or subject | admin.classes.error_archived |
 | in_use | archiving a class, section or subject | admin.classes.error_in_use |
 | email_change_refused | changing a login email | admin.users.email_change_refused |
 | bad_action | log_admin_event | not shown to people; use common.error_generic if it ever appears |

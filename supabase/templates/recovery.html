@@ -1,0 +1,5 @@
+<p>Hello{{ with .Data.first_name }} {{ . }}{{ end }},</p>
+<p>Someone asked to reset the password for your homework account. If it was you, open this link and choose a new password:</p>
+<p><a href="{{ .SiteURL }}/auth/confirm?type=recovery&token_hash={{ .TokenHash }}">Choose a new password</a></p>
+<p>The link works once and stops working after 24 hours.</p>
+<p>If it was not you, ignore this email. Your password has not changed.</p>

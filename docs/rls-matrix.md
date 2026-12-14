@@ -406,7 +406,7 @@ Here, "assigned teacher" is the responsible teacher, who must still teach the st
 Granted to `authenticated`: select.
 
 - **M-evaluations-05** Nobody can write any column directly. The functions set `teacher_id` to the caller and `published_at` from the database clock.
-- **M-evaluations-06** `marks` must be between 0 and the homework's `max_marks`, and `grade` at most 10 characters (D3).
+- **M-evaluations-06** `marks` must be between 0 and the homework's `max_marks`, and `grade` at most 10 characters (D3). The table checks the lower limit and the grade. `save_evaluation` and `publish_evaluation` check the upper limit, because it is on the homework, and they are the only way to write marks.
 - **M-evaluations-07** After publishing, only `publish_evaluation` can change `marks`, `grade` and `feedback`. It keeps `published_at`, writes the old values to `audit_log` and sends no second notification (C11). After a return, nothing can be changed.
 - **M-evaluations-08** A correction that changes a value sets `corrected_at` from the database clock, and the student can read it. The same values again change nothing, not even `corrected_at`.
 
@@ -528,7 +528,7 @@ Granted to `authenticated`: select.
 - **M-audit_log-06** No role has UPDATE, DELETE or TRUNCATE, `service_role` included, so the answer is `42501`. A trigger refuses them as well. The only exception is the redaction inside `erase_content`.
 - **M-audit_log-07** When a message is hidden, `before` holds the original text, attachment path, sender and time.
 - **M-audit_log-08** Contact changes are logged by field name, without values.
-- **M-audit_log-09** `log_admin_event` is the only way the app itself can add an entry. It accepts `user.invite_sent` (with a target user and no details) and `report.exported` (no target; only the keys `report`, `from`, `to`, `class_id`, `subject_id`, `teacher_id`). Anything else gives `bad_action`, and nothing is written (C34).
+- **M-audit_log-09** `log_admin_event` is the only way the app itself can add an entry. It accepts `user.invite_sent` (with a target user and no details) and `report.exported` (no target; `report` must be `homework_status`, `late`, `performance`, `teacher_evaluation` or `activity`; only the keys `report`, `from`, `to`, `class_id`, `subject_id`, `teacher_id`). Anything else gives `bad_action`, and nothing is written (C34).
 - **M-audit_log-10** The entry for a changed login email names the admin who approved it and holds no address.
 
 ### settings
@@ -584,6 +584,7 @@ Granted to `authenticated`: nothing.
 
 - **M-approved_email_changes-05** The API doesn't expose the `private` schema, and neither `anon` nor `authenticated` has any grant on this table. Only `approve_email_change [server]` writes it.
 - **M-approved_email_changes-06** An approval works once, for one user and one exact address, until `expires_at`. The sweep deletes expired rows.
+- **M-approved_password_changes-01** The same rules hold for `private.approved_password_changes` (`user_id`, `expires_at`): no grants, written only by `approve_password_change [server]`, which first ends every session of that person. An approval works once, for one minute.
 
 ### auth.users (and every other table in the auth schema)
 
@@ -604,7 +605,7 @@ Granted to `authenticated`: nothing.
 - **M-auth-06** A signed-in user can see their own login email in their own session. That isn't a table read.
 - **M-auth-07** No public view, embed or function returns an email from this schema.
 - **M-auth-08** Users can edit their own `user_metadata`, so no policy, function or trigger may rely on it.
-- **M-auth-09** A trigger on `auth.users` refuses any new `email` or `email_change` value without an unexpired approval in `private.approved_email_changes` for that user and exactly that address. It raises `P0001` `email_change_refused`, and the whole update fails. Clearing a pending change is always allowed, and creating an account isn't affected (C33).
+- **M-auth-09** A trigger on `auth.users` refuses any new `email` or `email_change` value without an unexpired approval in `private.approved_email_changes` for that user and exactly that address. It raises `P0001` `email_change_refused`, and the whole update fails. Clearing a pending change is always allowed, and creating an account isn't affected (C33). It also refuses a new password without an unexpired approval in `private.approved_password_changes`, with `password_change_refused`, unless the login has no password yet (an invite being opened).
 - **M-auth-10** When `email` changes with an approval, the trigger uses up the approval, copies the address to `student_contacts` for a student, sets `email_deliverable` to true and writes the audit entry.
 
 ### realtime.messages
@@ -632,7 +633,7 @@ The three buckets share one table, `storage.objects`. No user token can touch it
 - **M-storage-01** `storage.objects` has no policy for `authenticated` or `anon`. Selecting gives zero rows, inserting gives `42501`, updating gives zero rows, for every role, admins included, in all three buckets.
 - **M-storage-02** So these Storage calls all fail with a user token: list, download, info, create a signed link, create a signed upload link, upload, replace, move, copy and remove.
 - **M-storage-03** **Download link:** the server first selects the file's row (`homework`, `submission_files` or `messages`) as the user. No row, no link. The link lasts 60 seconds.
-- **M-storage-04** **Upload link:** the server signs only the path that `prepare_upload` has just returned for that user, with overwriting off. Supabase fixes its life at 2 hours.
+- **M-storage-04** **Upload link:** the server signs only the path that `prepare_upload` has just returned for that user, with overwriting off. Its kinds are `homework_pdf`, `submission_file` and `chat_attachment`. Supabase fixes its life at 2 hours.
 - **M-storage-06** The server takes the user's id from the verified session, never from the request body.
 - **M-storage-07** `storage.buckets`: select, insert, update and delete are "no" for every role. All three buckets are private, with a size limit of 20 MB and their own allowed types.
 - **M-storage-08** **File check.** After an upload, the server reads the object's id first, then its details and content. It refuses the file at the first problem, in this order: size over the limit (`file_too_large`); a cache time that isn't `no-cache`, `no-store` or one `max-age` of 60 or less (`cache_time`); first bytes that aren't an allowed type, or don't match the stored type (`file_type`); a JPG or PNG with a location in its EXIF or XMP data, or with extra data after the end of the image (`photo_location`), or whose data can't be read (`file_type`).
@@ -749,8 +750,8 @@ What each one does, and the errors an allowed caller can get:
 | M-function-01 `my_account` | Returns only the caller's own role, names, status and `must_change_password`. It lets the app explain a suspended account, or ask for a new password | none |
 | M-function-02 `admin_user_flags` | Returns `must_change_password` and `email_deliverable` for each user | none |
 | M-function-03 `set_user_status` | Changes the status. The server then blocks the login in Auth and ends the sessions | `not_allowed` for yourself, or for the last admin who can act |
-| M-function-04 `set_guardian_consent` | Records or withdraws consent with the database time and the admin's id. Withdrawing turns opt-in off | `phone_required` |
-| M-function-05 `move_student` | Ends the student's current stay and starts the next one. Teachers who taught the student only through the old section lose access in the same step, and those chats close at commit. With `move_open`, open homework goes to the new teacher of each subject if there is exactly one | `same_section`, `section_archived`, `roll_number_taken` |
+| M-function-04 `set_guardian_consent` | Records or withdraws consent with the database time and the admin's id. Withdrawing turns opt-in off. The method is `signed_form`, `in_person` or `message`, and the language `en` or `hi` | `phone_required`, `invalid_value` |
+| M-function-05 `move_student` | Ends the student's current stay and starts the next one. Teachers who taught the student only through the old section lose access in the same step, and those chats close at commit. With `move_open`, open homework goes to the new teacher of each subject if there is exactly one. The current section with a different roll number is allowed: it corrects the roll number, and nobody gains or loses access | `same_section` (the current section and no new roll number), `section_archived`, `roll_number_taken` |
 | M-function-06 `replace_teacher` | Ends one assignment and creates the same one for the new teacher, in one step | `already_assigned`, `teacher_inactive` |
 | M-function-07 `transfer_student` | Ends the student's direct assignments for the subject and creates one for the new teacher, which also overrides any class teacher. If the old pair share no other subject, their chat closes at commit. With `move_open`, moves every homework in the subject whose latest version isn't `evaluated` | `already_assigned`, `teacher_inactive` |
 | M-function-08 `reassign_homework` | Sets the responsible teacher, for finished work as well | `not_assigned` |
@@ -974,11 +975,15 @@ The same for both statuses, with a token that is still valid.
 | M-suspended-04 | The same | `my_account` | Their own role, names, status and password flag only | DB |
 | M-suspended-05 | The same | Asks for an upload or download link | Refused | DB and API |
 | M-suspended-06 | The same | Joins `conversation:{id}` or `user:{user_id}` | Refused | API |
-| M-suspended-08 | The same | Signs in again or refreshes the session | Refused by Supabase Auth, because the login is blocked | API |
+| M-suspended-08 | The same | Signs in again or refreshes the session | Supabase Auth allows it (F3), but the new token gets only what M-suspended-01 to 06 allow | API |
 | M-suspended-09 | Student | Holds a draft when suspended, and is made active again | The draft and its files are as before. The deadline hasn't moved | DB |
 | M-suspended-12 | Anyone, active, whose session has been ended (signed out, or ended by an admin) | M-suspended-01 to 03, 05 and 06, with the old token | The same refusals. `my_account` still answers, with their own status only | DB and API |
 | M-suspended-13 | Anyone, active | Uses a token with no `session_id`, or with another user's `session_id` | The same refusals | DB |
 | M-suspended-10 | Anyone made active again | Everything above | Works as before, with the same assignments, and the same conversations unless the pair ended meanwhile (M-transfer-40) | DB |
+| M-suspended-14 | Anyone made active again | Uses a token or refreshes a session from before that moment | The refusals of M-suspended-12. They must sign in again | API |
+| M-suspended-15 | Anyone signed in, paused or not | Sets a new password by calling Supabase Auth directly | Refused with `password_change_refused`. The old password still works | API |
+| M-suspended-16 | Anyone who signed in with a link or code from an email instead of a password | Everything in M-suspended-01 to 03, 05 and 06 | The same refusals: only a sign-in with a password counts | DB and API |
+| M-suspended-17 | Whoever opens an invite or reset link sent to an address marked "cannot receive mail" | Chooses a password in the app | Refused. The password and the flag are unchanged | API |
 | M-suspended-11 | Admin, teacher or student | Was already connected to a channel | No more events arrive on either topic, although the connection may stay open | API |
 
 ### A temporary password: before it is changed
@@ -991,7 +996,7 @@ The person's status is `active` and `must_change_password` is true (C29). They g
 | M-temp-password-02 | The same | `my_account` | Their own role, names, status `active`, and `must_change_password` true | DB |
 | M-temp-password-03 | The same | Signs in with the temporary password | Supabase Auth accepts it. The app shows only the page for choosing a new password | API |
 | M-temp-password-04 | The same | Updates `must_change_password` in their own `profiles` row, or calls `clear_must_change_password` | `42501` both times | DB |
-| M-temp-password-05 | The same | Changes the password by calling Supabase Auth directly | The password may change, but the flag stays true, so they still get nothing | API |
+| M-temp-password-05 | The same | Changes the password by calling Supabase Auth directly | Refused with `password_change_refused` (K5). The flag stays true, so they still get nothing | API |
 | M-temp-password-06 | The same | Chooses a new password in the app | The server saves it and calls `clear_must_change_password`. Normal access from the next statement | DB and API |
 | M-temp-password-07 | Anyone who was working normally | The server calls `require_password_change` for them | They get nothing from the next statement, even with a token issued before | DB |
 | M-temp-password-08 | An admin with a temporary password | Is the `actor` in `create_user_records`, `require_password_change` or `approve_email_change` | `not_found`, and nothing changes | DB |
@@ -1091,6 +1096,8 @@ Task 1.1 must first prove that the trigger can be created and fires for both kin
 | M-email-06 | Supabase Auth | Clears a pending change, changes a password, or creates a user | Not affected | DB |
 | M-email-07 | An actor who isn't an admin, or can't act | `approve_email_change` | `not_found`, and no row is written | DB |
 | M-email-08 | Any signed-in user | Asks Supabase Auth to add or change a `phone` on their own login | Refused. `phone` and `phone_change` stay empty | DB and API |
+| M-email-09 | Anyone with an invite or reset link sent to the old address | Opens it after the email has changed | Refused | API |
+| M-email-10 | Anyone signed in to the account when its email changes | Makes their next request, or refreshes the session | Gets nothing. Every session of that account has ended | API |
 
 ## 8. Leak checks
 
@@ -1110,7 +1117,7 @@ Places where a contact detail or another student's data could get out although e
 | M-leak-10 | Check and trigger errors | Cause each `23514` and `P0001`, and any error in a `before` trigger, which runs before the policy | Messages hold codes only. The API's `details` field holds no phone, email, address or other person's data | DB |
 | M-leak-11 | Missing compared with forbidden | Ask for a random id, then a real id that isn't allowed, in every function and on every page | Identical status, code and text | DB and API |
 | M-leak-12 | Counts | As each role, count every table, with and without filters | The count equals the number of visible rows. `0` for another student's work or an unpublished result | DB and API |
-| M-leak-13 | Estimated counts | Ask the API for a planned or estimated count | At most a rough table size. Nothing about one person. The app doesn't use these | API |
+| M-leak-13 | Estimated counts | Ask the API for a planned or estimated count | Refused with status 400. Columns with private values also have no planner statistics, so a guess could say nothing about a stored value. The app uses exact counts only | DB and API |
 | M-leak-14 | Text search | Search `messages.body` as the pair, for text in a hidden message or in another chat | Zero rows | DB |
 | M-leak-15 | Flag shown to the other person | As the receiver, select `message_flags`, embed it in `messages`, or call `my_flagged_messages` | Zero rows, or only their own flagged messages | DB and API |
 | M-leak-16 | Storage listing | As each role, list each bucket and the folder of a known homework | Nothing is listed | API |
@@ -1147,9 +1154,9 @@ If one of these is wrong, rules above fail even though every policy is right.
 |---|---|---|
 | M-config-01 | Sign-ups (Supabase Auth) | Off. Calling sign-up directly gives an error and creates nothing |
 | M-config-02 | Anonymous, social, phone and one-time-code sign-in | Off |
-| M-config-03 | Default privileges in `public` | Revoked for `anon` and `authenticated` on tables, sequences and functions, and `EXECUTE` revoked from `public` for the role that runs migrations. Older projects grant everything by default |
+| M-config-03 | Default privileges in `public` | For the role that runs migrations: revoked for `anon` and `authenticated` on tables, sequences and functions, and `EXECUTE` revoked from `public`. Supabase's own `supabase_admin` keeps wide defaults that we can't change, so every object in `public` and `private` must belong to the migration role. Older projects grant everything by default |
 | M-config-04 | Exposed API schemas | `public` only. Never `private`, `auth`, `storage` or `realtime` |
-| M-config-05 | Realtime "Allow public access" | Off, so that only private channels work |
+| M-config-05 | Realtime "Allow public access" | Off, so that only private channels work. Checked on the hosted project only |
 | M-config-06 | Realtime publication | No app table in it |
 | M-config-07 | Buckets | All three private, with size and type limits |
 | M-config-08 | Access token lifetime | As short as is practical. A second layer: `has_live_session()` already refuses a token whose session has ended |
@@ -1232,7 +1239,7 @@ Checked on 13 Dec 2026 in the Supabase documentation and in its public source co
 | Does Supabase reveal that a new address is taken before the trigger runs? | M-leak-27 |
 | Can a signed-in user set a phone number on their own login when phone sign-in is off? | O-13 |
 | Does blocking a login stop the token refresh at once? | M-suspended-08. The database rules don't depend on it |
-| Does the API's estimated count reveal more than a rough table size? | M-leak-13 |
+| Does the API's estimated count reveal more than a rough table size? | M-leak-13. Answered on 14 Dec 2026: yes. Phone numbers could be read from the guesses. Closed in `20261214100600_estimates.sql` |
 | Is GraphQL on by default in new projects? | M-leak-30 |
 | Exactly what error each Storage and Realtime call gives when refused | The tests should check that nothing is returned, not the wording |
 | Does local Storage behave like the hosted one for the delete trigger and the cache? | M-storage-01, M-links-01 |

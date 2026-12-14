@@ -90,7 +90,7 @@ Building the PDF's data model exactly as written would break some of its own req
 
 **Detailed design:** `.kiro/specs/homework-app/design.md`. Where it differs from this section, it wins.
 
-**Stack:** Next.js 16 (App Router, `proxy.ts`), TypeScript strict, Tailwind 4, shadcn/ui, Supabase (Auth, Postgres, Storage, Realtime), Vercel, pnpm, Vitest, Playwright, pgTAP. Look up library APIs in Context7 before writing code that uses them.
+**Stack:** Next.js 16 (App Router, `proxy.ts`), TypeScript strict, Tailwind 4, our own components from the approved wireframes (F1), Supabase (Auth, Postgres, Storage, Realtime), Vercel, pnpm, Vitest, Playwright, pgTAP. Look up library APIs in Context7 before writing code that uses them.
 
 **Region:** Put Supabase and Vercel Functions in Mumbai, if the chosen plans offer it. The users are in India and the data is about minors.
 
@@ -100,7 +100,7 @@ src/
   features/<module>/    actions.ts, queries.ts, components/, *.test.ts
   lib/contracts/        Zod schemas and shared types (lead only)
   lib/supabase/         server.ts, client.ts, proxy.ts, admin.ts
-  components/ui/        shadcn components (lead only)
+  components/ui/        Shared components (lead only)
 supabase/
   migrations/  tests/  seed.sql
 e2e/

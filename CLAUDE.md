@@ -27,7 +27,7 @@ A homework app for one school: admins, teachers and students. Read `PLAN.md` for
 
 **Rules**
 1. **Contracts first.** Before any parallel work, the lead commits the Zod schemas, function signatures and generated database types that the builders need.
-2. **One owner per file.** Builders edit only the paths in their brief. These are lead only: `package.json`, the lockfile, `vercel.json`, `supabase/migrations/`, `src/lib/contracts/`, `src/lib/supabase/`, `src/components/ui/`, and the layouts and navigation. A builder that needs a change there asks for it in its report.
+2. **One owner per file.** Builders edit only the paths in their brief. These are lead only: `package.json`, the lockfile, `vercel.json`, `supabase/migrations/`, `src/lib/contracts/`, `src/lib/supabase/`, `src/components/`, `docs/copy/`, and the layouts and navigation. A builder that needs a change there asks for it in its report.
 3. **Four builders at most** at one time. Don't use `fork`.
 4. **One local database.** All worktrees share one local Supabase. Builders run type-check, lint and unit tests; only the lead resets the database and runs pgTAP and Playwright, after merging.
 5. **Merge one branch at a time,** running the full checks after each. Open one PR per task.
@@ -38,13 +38,13 @@ A homework app for one school: admins, teachers and students. Read `PLAN.md` for
 
 **Full check (lead):**
 ```bash
-pnpm typecheck && pnpm lint && pnpm test && supabase db reset && supabase test db && pnpm build && pnpm e2e
+pnpm typecheck && pnpm lint && pnpm test && pnpm test:api && pnpm db:reset && pnpm db:lint && pnpm db:test && pnpm build && pnpm e2e
 ```
 
 **Builder brief template**
 ```
 TASK <id>: <one sentence>
-READ FIRST: CLAUDE.md, docs/rls-matrix.md, src/lib/contracts/<file>, docs/wireframes/<screen>
+READ FIRST: CLAUDE.md, .claude/skills/homework-app-conventions/SKILL.md, docs/rls-matrix.md, src/lib/contracts/<file>, docs/wireframes/<screen>
 YOU OWN: <paths>. Do not edit anything else.
 USE: <contract types and database functions to call>
 BUILD: <behaviour, including empty, loading, error and no-permission states>
@@ -55,7 +55,7 @@ REPORT: files changed, check results, assumptions, changes needed in shared file
 
 ## Conventions
 
-- Next.js 16 App Router, TypeScript strict, Tailwind 4, shadcn/ui, Supabase, pnpm. Architecture is in `PLAN.md` section 4.
+- Next.js 16 App Router, TypeScript strict, Tailwind 4, Supabase, pnpm, and our own small components in `src/components/ui` (no shadcn/ui, F1). Architecture is in `PLAN.md` section 4.
 - Look up library APIs in Context7 before writing code that uses them.
 - Show every date and time in India time (`Asia/Kolkata`); store them as `timestamptz`.
 - Use invented names and `example.com` addresses in seeds, tests and wireframes. Never use a real person's details.
