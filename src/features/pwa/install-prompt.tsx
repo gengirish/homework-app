@@ -44,7 +44,7 @@ export function InstallPrompt({ intro }: { intro?: string }) {
       <p className="hint">{t("common.install_shared_phone")}</p>
       <div className="actions">
         {mode === "prompt" ? (
-          <Button onClick={() => void install()}>{t("common.install_title")}</Button>
+          <Button onClick={() => void install()}>{t("common.install_button")}</Button>
         ) : null}
         <Button variant="secondary" onClick={dismiss}>
           {t("common.install_dismiss")}

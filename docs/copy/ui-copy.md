@@ -54,6 +54,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | common.install_ios_title | Add the app to your iPhone home screen |
 | common.install_ios_steps | 1. Open this page in Safari. 2. Tap the Share button, the square with an arrow. 3. Scroll down and tap Add to Home Screen. 4. Tap Add. The app now appears with your other apps. |
 | common.install_ios_why | This lets the app open like any other app. |
+| common.install_button | Install the app |
 | common.install_dismiss | Not now |
 | common.install_done | The app is on your home screen. |
 | common.install_shared_phone | If other people use this phone, sign out when you finish. |

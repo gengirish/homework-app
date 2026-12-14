@@ -62,7 +62,7 @@ describe("InstallPrompt", () => {
     act(() => {
       window.dispatchEvent(event);
     });
-    const button = await screen.findByRole("button", { name: t("common.install_title") });
+    const button = await screen.findByRole("button", { name: t("common.install_button") });
     fireEvent.click(button);
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(t("common.install_done"))).toBeTruthy();

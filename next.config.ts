@@ -5,6 +5,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // For forbidden(), which shows the no-permission page with status 403.
   experimental: { authInterrupts: true },
+  // The browser must always see a new service worker or offline page straight away.
+  headers: async () =>
+    ["/sw.js", "/icons/offline.html"].map((source) => ({
+      source,
+      headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+    })),
   turbopack: {
     rules: {
       "*.css": {
