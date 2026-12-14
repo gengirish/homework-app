@@ -12,7 +12,6 @@ const eslintConfig = defineConfig([
       "src/features/{users,auth,whatsapp,files}/**",
       "src/features/reminders/**",
       "src/app/api/jobs/**",
-      "src/lib/supabase/admin.ts",
     ],
     rules: {
       "no-restricted-imports": [
@@ -20,7 +19,7 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
-              group: ["**/supabase/admin", "**/supabase/admin.ts"],
+              group: ["**/supabase/admin", "**/supabase/auth"],
               message: "The secret key skips every row policy. Only the modules in design.md 5.3 may use it.",
             },
           ],

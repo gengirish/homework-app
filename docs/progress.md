@@ -37,6 +37,12 @@
 
 **Still to measure:** what `has_live_session()` costs per query with 500 students (5.x, load test).
 
+## To set on the hosted project (not in `config.toml`)
+
+- Turn on Auth "IP address forwarding". Without it, the whole school shares one sign-in limit (30 tries in 5 minutes).
+- Copy the three email templates and the 24-hour link lifetime. Turn off sign-ups and anonymous sign-in.
+- Turn off Realtime "Allow public access". Leave only `public` among the exposed schemas.
+
 ## To prove on the hosted project (gates 2 and 4)
 
 - A file link really stops working after 60 seconds, with Supabase's cache in between (C31).
