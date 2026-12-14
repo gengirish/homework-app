@@ -429,3 +429,13 @@ content_path = "./supabase/templates/recovery.html"
 [auth.email.template.email_change]
 subject = "Nothing was changed"
 content_path = "./supabase/templates/email_change.html"
+
+# The hosted project behind the Vercel preview. `supabase config push --project-ref <id>` uses the
+# settings above with these changes. It holds invented people only, and the seed must never run there.
+[remotes.preview]
+project_id = "pnyuzosqyayqyioewvwh"
+[remotes.preview.db.seed]
+enabled = false
+[remotes.preview.auth]
+site_url = "https://homework-app-preview.vercel.app"
+additional_redirect_urls = ["https://homework-app-preview.vercel.app/**"]
