@@ -23,7 +23,23 @@
 | 1.2 Seed | Built |
 | 1.3 Shared app code | Built |
 | 1.9 Project skill | Built |
-| 1.4-1.7, then 1.8 and 1.10 | Not started |
+| 1.4 Database tests | Built: 43 files. Ids for functions not built yet are left for their phase |
+| 1.5 Sign-in and profile | Built |
+| 1.6 Admin users | Built |
+| 1.7 Classes and transfers | Built |
+| 1.8 Install as an app | Built. Not tried on a real phone |
+| 1.10 Independent review | Done. 1 critical, 2 medium and 2 low findings, all fixed. The critical one: guardian phone numbers could be worked out from the API's row estimates |
+
+**The final full check is not finished.** It was stopped on 14 Dec 2026 because this machine ran low on memory. Gate 1 stays open until it passes.
+
+| Check | On the final code (`860873e`) | Before that |
+|---|---|---|
+| Types, lint, unit tests | Pass (216 tests) | - |
+| `pnpm test:api` | Stopped after the database reset | 28 of 28 |
+| `pnpm db:lint`, `pnpm db:test`, `pnpm build` | Not run | Pass (3,894 assertions) |
+| `pnpm e2e` | Not run | Last full run, before the security fixes: 44 of 48, and the other 4 passed after fixes. Since the security fixes, only the sign-in tests at phone size: 10 of 10 |
+
+**Checked by hand only:** a message sent while its chat is closing is refused and not stored.
 
 **Not built yet, on purpose:** the five `report_…` functions and `erase_content` (4.1), `claim_alert`, `record_alert_result`, `apply_alert_status`, `stuck_alerts` (phase 3), `create_deadline_reminders` (2.6).
 
@@ -43,8 +59,10 @@
 - Copy the three email templates and the 24-hour link lifetime. Turn off sign-ups and anonymous sign-in.
 - Turn off Realtime "Allow public access". Leave only `public` among the exposed schemas.
 
-## To prove on the hosted project (gates 2 and 4)
+## To prove on the hosted project (the first two at gate 1, file links at gates 2 and 4)
 
+- The setting that runs `private.check_request()` before each request takes effect, and ending sessions from a trigger is allowed.
+- Auth never re-hashes a password at sign-in. The password trigger would refuse that, and the person couldn't sign in.
 - A file link really stops working after 60 seconds, with Supabase's cache in between (C31).
 
 ## This machine
