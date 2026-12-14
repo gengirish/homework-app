@@ -329,8 +329,9 @@ Here, "assigned teacher" is the homework's author. Below, `h` is the homework.
 Granted to `authenticated`: select, insert, delete.
 
 - **M-homework_targets-05** Exactly one of `class_id`, `group_id` and `student_id` is set, and `section_id` only with `class_id`. No column is updated: to change a target, delete it and insert another.
-- **M-homework_targets-06** A target that names an unassigned student and one that names a made-up id fail the same way: `42501`.
+- **M-homework_targets-06** A target that names an unassigned student and one that names a made-up id fail the same way: `42501`. `save_homework` answers `target_not_assigned` for both.
 - **M-homework_targets-07** Students never read this table. `homework_recipients` tells them what is theirs.
+- **M-homework_targets-08** A teacher can't see a target that names a student who has left them, so they can't delete it directly either. Saving the draft again removes it (M-function-49).
 
 ### homework_recipients
 
@@ -742,6 +743,8 @@ Granted: Supabase's own grants on `storage.objects`. Direct access is refused as
 | M-function-27 | `report_performance(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
 | M-function-28 | `report_teacher_evaluation(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
 | M-function-29 | `report_activity(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
+| M-function-49 | `save_homework(subject, title, targets, homework, instructions, deadline, max_marks)` | no | yes: the caller is the author, or there is no id yet; and `teaches_subject(subject)` | no | no | no | no | no |
+| M-function-50 | `count_homework_audience(homework)` | no | yes: the caller is the author and it is a draft | no | no | no | no | no |
 
 What each one does, and the errors an allowed caller can get:
 
@@ -776,6 +779,8 @@ What each one does, and the errors an allowed caller can get:
 | M-function-27 `report_performance` | Results per student and subject. No phone, email or address column. The CSV export uses the same function | none |
 | M-function-28 `report_teacher_evaluation` | Marking done and waiting, per teacher. No phone, email or address column. The CSV export uses the same function | none |
 | M-function-29 `report_activity` | Last sign-in and counts, per user. No phone, email or address column. The CSV export uses the same function | none |
+| M-function-49 `save_homework` | In one transaction: creates a draft, or changes the caller's own, and replaces **all** its targets, including one that names a student the caller can no longer see. Each target must pass `may_target`. Returns the id. A teacher without an id who teaches the subject gets a new draft of their own | `already_published`, `target_not_assigned` (the same for someone else's student and a made-up id; nothing is saved) |
+| M-function-50 `count_homework_audience` | Returns how many students `publish_homework` would reach now, from the same list. Only the number | none |
 
 ### Server-only functions
 

@@ -13,7 +13,7 @@ select is((select string_agg(p.proname, ',' order by p.proname)
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
-  'admin_user_flags,get_upload_limits,hide_message,log_admin_event,move_student,my_account,my_flagged_messages,needs_teacher,open_conversation,prepare_upload,publish_evaluation,publish_homework,reassign_homework,removed_messages,replace_teacher,return_submission,review_flag,save_evaluation,set_guardian_consent,set_user_status,start_submission,submit_submission,transfer_student',
+  'admin_user_flags,count_homework_audience,get_upload_limits,hide_message,log_admin_event,move_student,my_account,my_flagged_messages,needs_teacher,open_conversation,prepare_upload,publish_evaluation,publish_homework,reassign_homework,removed_messages,replace_teacher,return_submission,review_flag,save_evaluation,save_homework,set_guardian_consent,set_user_status,start_submission,submit_submission,transfer_student',
   'M-function-40: the functions in public that authenticated can execute are exactly the "functions people call" of section 5');
 select is((select string_agg(p.proname, ',' order by p.proname)
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace

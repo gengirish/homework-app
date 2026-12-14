@@ -284,6 +284,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | teacher.homework_create.error_unassigned | One or more students are not assigned to you. Remove them and try again. |
 | teacher.homework_create.group_create_title | Make a group |
 | teacher.homework_create.group_empty_name | Give the group a name. |
+| teacher.homework_create.group_name_taken | You already have a group with this name for this subject. Choose another name. |
 | teacher.homework_create.group_saved | The group is saved. |
 | teacher.homework_create.no_permission | This is not available. |
 
@@ -443,11 +444,11 @@ Every code raised by the database functions that a person can meet, and the key 
 | Code | Raised by | Key |
 |---|---|---|
 | not_found | every function | common.not_available |
-| already_published | publish_homework | teacher.homework_create.error_already_published |
+| already_published | publish_homework, save_homework | teacher.homework_create.error_already_published |
 | incomplete | publish_homework | teacher.homework_create.error_incomplete |
 | deadline_past | publish_homework | teacher.homework_create.deadline_past |
 | deadline_past | return_submission | teacher.evaluation.return_deadline_past |
-| target_not_assigned | publish_homework | teacher.homework_create.error_unassigned |
+| target_not_assigned | publish_homework, save_homework | teacher.homework_create.error_unassigned |
 | no_recipients | publish_homework | teacher.homework_create.error_no_recipients |
 | already_submitted | submit_submission | student.homework.submit_error_already |
 | no_files | submit_submission | student.homework.submit_disabled_no_files |

@@ -49,20 +49,21 @@ async function upload(who: SupabaseClient, kind: string, parent: string, file: B
 }
 
 async function publish(title: string, deadline: Date) {
-  const { id } = await must(
-    anil
-      .from("homework")
-      .insert({ subject_id: maths, title, deadline: deadline.toISOString(), max_marks: 20 })
-      .select("id")
-      .single(),
+  const id: string = await must(
+    anil.rpc("save_homework", {
+      p_subject_id: maths, p_title: title, p_targets: [{ class_id: class8, section_id: section8A }],
+      p_deadline: deadline.toISOString(), p_max_marks: 20,
+    }),
   );
-  await must(anil.from("homework_targets").insert({ homework_id: id, class_id: class8, section_id: section8A }).select("id"));
   const file = await upload(anil, "homework_pdf", id, pdf());
   const attached = await server.rpc("attach_homework_pdf", {
     p_user_id: people.anil.id, p_homework_id: id, p_path: file.path, p_object_id: file.info.id, p_size: file.info.size,
   });
   expect(attached.error).toBeNull();
-  return { id: id as string, file, recipients: await must(anil.rpc("publish_homework", { p_homework_id: id })) };
+  const asked = await must(anil.rpc("count_homework_audience", { p_homework_id: id }));
+  const recipients = await must(anil.rpc("publish_homework", { p_homework_id: id }));
+  expect(recipients).toBe(asked);
+  return { id, file, recipients };
 }
 
 /** What the dashboard asks: the database's own clock decides (R5.2). */

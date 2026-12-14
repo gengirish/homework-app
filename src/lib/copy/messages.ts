@@ -229,6 +229,7 @@ export const messages = {
   "teacher.homework_create.error_unassigned": "One or more students are not assigned to you. Remove them and try again.",
   "teacher.homework_create.group_create_title": "Make a group",
   "teacher.homework_create.group_empty_name": "Give the group a name.",
+  "teacher.homework_create.group_name_taken": "You already have a group with this name for this subject. Choose another name.",
   "teacher.homework_create.group_saved": "The group is saved.",
   "teacher.homework_create.no_permission": "This is not available.",
   "teacher.submissions.empty": "No one has handed in yet.",

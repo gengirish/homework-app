@@ -588,6 +588,19 @@ Every function in `public` has a fixed empty `search_path`, can't be run by sign
 
 ### 7.1 Core functions
 
+**`save_homework(p_subject_id, p_title, p_targets jsonb, p_homework_id, p_instructions, p_deadline, p_max_marks)` → id**
+
+| | |
+|---|---|
+| Caller | Teacher. `p_homework_id` is null for a new draft |
+| Checks | Caller teaches the subject now. An existing homework is the caller's and still a draft, with its row locked. Every target passes the same test as the insert policy |
+| Effects | Saves the columns and replaces every target, including one that names a student who has since left the caller. All or nothing |
+| Errors | `not_found`, `already_published`, `target_not_assigned` |
+
+**`count_homework_audience(p_homework_id uuid)` → number of students**
+
+For the page that asks for confirmation before publishing. Author only, drafts only. It counts the same list that `publish_homework` uses. Errors: `not_found`.
+
 **`publish_homework(p_homework_id uuid)` → number of recipients**
 
 | | |
