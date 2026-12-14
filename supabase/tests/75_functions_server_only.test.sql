@@ -127,7 +127,7 @@ select t.xe('M-function-32/service: ... and nothing is linked', 'service',
   $q$do $d$ begin perform public.attach_homework_pdf(t.id('tA'), t.id('hw_draft'), t.id('hw_draft') || '/' || t.id('pdf_old13') || '.pdf', t.obj(t.id('hw_draft') || '/' || t.id('pdf_old13') || '.pdf'), 500); exception when others then null; end $d$$q$,
   null, t.snap('public.homework'), '0|same');
 select t.x('M-function-32/service: file_missing when no object is stored at the path', 'service',
-  $$select public.attach_homework_pdf(t.id('tA'), t.id('hw_draft'), t.id('hw_draft') || '/' || gen_random_uuid() || '.pdf', gen_random_uuid(), 500)$$, 'E:P0001:file_missing');
+  $$select public.attach_homework_pdf(t.id('tA'), t.id('hw_draft'), t.id('hw_draft') || '/' || t.id('never_stored') || '.pdf', gen_random_uuid(), 500)$$, 'E:P0001:file_missing');
 select t.x('M-function-32/service: file_changed when the object at the path has another id (swapped, M-links-07)', 'service',
   $$select public.attach_homework_pdf(t.id('tA'), t.id('hw_draft'), t.id('hw_draft') || '/' || t.id('pdf_draft') || '.pdf', gen_random_uuid(), 500)$$, 'E:P0001:file_changed');
 select t.x('M-function-32/service: file_changed also when the id is that of another object', 'service',
@@ -184,7 +184,7 @@ select t.xe('M-function-33/service: an object up to 11 hours old is accepted (M-
 select t.x('M-function-33/service: file_missing for an object more than 12 hours old (13 hours)', 'service',
   $$select public.attach_submission_file(t.id('s1'), t.id('sub_s1_d'), t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('f_old13') || '.pdf', t.obj(t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('f_old13') || '.pdf'), 'application/pdf', 500)$$, 'E:P0001:file_missing');
 select t.x('M-function-33/service: file_missing when no object is stored at the path', 'service',
-  $$select public.attach_submission_file(t.id('s1'), t.id('sub_s1_d'), t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || gen_random_uuid() || '.pdf', gen_random_uuid(), 'application/pdf', 500)$$, 'E:P0001:file_missing');
+  $$select public.attach_submission_file(t.id('s1'), t.id('sub_s1_d'), t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('never_stored') || '.pdf', gen_random_uuid(), 'application/pdf', 500)$$, 'E:P0001:file_missing');
 select t.x('M-function-33/service: file_changed when the object at the path has another id', 'service',
   $$select public.attach_submission_file(t.id('s1'), t.id('sub_s1_d'), t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('f_new') || '.pdf', gen_random_uuid(), 'application/pdf', 700)$$, 'E:P0001:file_changed');
 select t.xe('M-function-33/service: ... and nothing is linked', 'service',
@@ -254,7 +254,7 @@ select t.xe('M-function-34/service: an object up to 11 hours old is accepted', '
 select t.x('M-function-34/service: file_missing for an object more than 12 hours old (13 hours)', 'service',
   $$select public.send_attachment(t.id('tA'), t.id('c_open'), t.id('msg_a4'), 'old', t.id('c_open') || '/' || t.id('ca_old13') || '.pdf', t.obj(t.id('c_open') || '/' || t.id('ca_old13') || '.pdf'), 'application/pdf', 500)$$, 'E:P0001:file_missing');
 select t.x('M-function-34/service: file_missing when nothing is stored at the path', 'service',
-  $$select public.send_attachment(t.id('tA'), t.id('c_open'), t.id('msg_a4'), 'x', t.id('c_open') || '/' || gen_random_uuid() || '.pdf', gen_random_uuid(), 'application/pdf', 500)$$, 'E:P0001:file_missing');
+  $$select public.send_attachment(t.id('tA'), t.id('c_open'), t.id('msg_a4'), 'x', t.id('c_open') || '/' || t.id('never_stored') || '.pdf', gen_random_uuid(), 'application/pdf', 500)$$, 'E:P0001:file_missing');
 select t.x('M-function-34/service: file_changed when the object has another id', 'service',
   $$select public.send_attachment(t.id('tA'), t.id('c_open'), t.id('msg_a4'), 'x', t.id('c_open') || '/' || t.id('ca_new') || '.pdf', gen_random_uuid(), 'application/pdf', 500)$$, 'E:P0001:file_changed');
 select t.xe('M-function-34/service: ... and no message is stored', 'service',

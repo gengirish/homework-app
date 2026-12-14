@@ -62,8 +62,17 @@ const SOS = [1, 1, 0, 0, 63, 0];
 /** Scan data with a stuffed FF00, a restart marker and a lone byte, but no marker that ends it. */
 const SCAN = [0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56];
 
-export function jpeg(options: { app1?: (number[] | Uint8Array)[]; progressive?: boolean; trailing?: number[] } = {}) {
+export function jpeg(
+  options: {
+    app1?: (number[] | Uint8Array)[];
+    /** Other segments, as [marker, data]. */
+    segments?: [number, number[] | Uint8Array][];
+    progressive?: boolean;
+    trailing?: number[];
+  } = {},
+) {
   const out: number[] = [0xff, 0xd8];
+  for (const [marker, data] of options.segments ?? []) out.push(...segment(marker, data));
   for (const data of options.app1 ?? []) out.push(...segment(0xe1, data));
   out.push(...segment(options.progressive ? 0xc2 : 0xc0, SOF0));
   out.push(...segment(0xda, SOS), ...SCAN);

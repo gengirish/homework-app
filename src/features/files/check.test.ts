@@ -57,7 +57,11 @@ test("a disguised .exe is refused whatever it says it is", () => {
 test("the type must be allowed, match the stored type, and be a PDF for a homework", () => {
   expect(checkBytes(pdf(), { storedMime: PDF, allowed: ALL, pdfOnly: true })).toEqual({ ok: true, mime: PDF });
   expect(checkBytes(jpeg(), { storedMime: JPG, allowed: ALL, pdfOnly: false })).toEqual({ ok: true, mime: JPG });
-  expect(checkBytes(png(), { storedMime: "image/png; charset=binary", allowed: ALL, pdfOnly: false })).toEqual({ ok: true, mime: PNG });
+  expect(checkBytes(png(), { storedMime: PNG, allowed: ALL, pdfOnly: false })).toEqual({ ok: true, mime: PNG });
+  // more than the type: a browser could take the last one
+  for (const stored of ["application/pdf; a=b, text/html", "application/pdf;charset=utf-8", "Application/PDF"]) {
+    expect(checkBytes(pdf(), { storedMime: stored, allowed: ALL, pdfOnly: true }), stored).toMatchObject({ code: "file_type" });
+  }
   // a stated type that does not match the bytes
   expect(checkBytes(jpeg(), { storedMime: PNG, allowed: ALL, pdfOnly: false })).toMatchObject({ code: "file_type" });
   expect(checkBytes(pdf(), { storedMime: JPG, allowed: ALL, pdfOnly: false })).toMatchObject({ code: "file_type" });
@@ -166,6 +170,28 @@ test("GPS fields in extended XMP are found, even when split between two parts", 
   expect(scanJpg(jpeg({ app1: [part("<dc:title>x</dc:title>", 0)] }))).toBe("ok");
 });
 
+test("other JPG blocks pass, unless they name a place", () => {
+  const photoshop = (...fields: number[][]) => bytes("Photoshop 3.0\0", "8BIM", [4, 4, 0, 0, 0, 0, 0, 20], ...fields);
+  const app13 = (data: Uint8Array) => jpeg({ segments: [[0xed, data]] });
+  // What browsers write themselves: JFIF, a colour profile, and Safari's Photoshop block.
+  expect(scanJpg(jpeg({ segments: [[0xe0, bytes("JFIF\0", [1, 1])], [0xe2, bytes("ICC_PROFILE\0", [1, 1, 9])]] }))).toBe("ok");
+  expect(scanJpg(app13(photoshop([0x1c, 2, 0, 0, 2, 0, 2])))).toBe("ok");
+  // City and country
+  expect(scanJpg(app13(photoshop([0x1c, 2, 90, 0, 1, 65])))).toBe("photo_location");
+  expect(scanJpg(app13(photoshop([0x1c, 2, 0, 0, 2, 0, 2], [0x1c, 2, 101, 0, 1, 65])))).toBe("photo_location");
+  // GPS fields in a comment or another program's block
+  expect(scanJpg(jpeg({ segments: [[0xfe, bytes("GPSLatitude=1")]] }))).toBe("photo_location");
+  expect(scanJpg(jpeg({ segments: [[0xe5, bytes("exif:GPSLongitude")]] }))).toBe("photo_location");
+});
+
+test("an Exif block written oddly, or too many of them, is refused", () => {
+  const gps = tiff({ ifds: [{ entries: [GPS_POINTER] }] });
+  expect(scanJpg(jpeg({ app1: [bytes("Exif\0", [1], gps)] }))).toBe("file_type");
+  expect(scanJpg(jpeg({ app1: [bytes("Exif", [1, 0], gps)] }))).toBe("file_type");
+  expect(scanJpg(jpeg({ app1: Array.from({ length: 4 }, () => exifBlock(plainTiff())) }))).toBe("ok");
+  expect(scanJpg(jpeg({ app1: Array.from({ length: 5 }, () => exifBlock(plainTiff())) }))).toBe("file_type");
+});
+
 test("a JPG that cannot be read is refused as file_type", () => {
   const whole = withExif(plainTiff());
   // every cut of the file, one byte at a time, is either unreadable or never passes
@@ -239,6 +265,14 @@ test("a decompression bomb is refused, not inflated", () => {
   expect(scanPng(png({ chunks: [chunk("iTXt", [...bytes("Comment\0"), 1, 0, 0, 0, ...bomb])] }))).toBe("file_type");
 });
 
+test("a PNG with very many small chunks is refused at once, and so is a chunk we do not know", () => {
+  const small = ztxt("a", "");
+  expect(scanPng(png({ chunks: Array.from({ length: 50 }, () => small) }))).toBe("ok");
+  expect(scanPng(png({ chunks: Array.from({ length: 51 }, () => small) }))).toBe("file_type");
+  expect(scanPng(png({ chunks: Array.from({ length: 5 }, () => chunk("eXIf", plainTiff())) }))).toBe("file_type");
+  expect(scanPng(png({ chunks: [chunk("zxIf", bytes("GPSLatitude"))] }))).toBe("file_type");
+});
+
 test("bytes after IEND are refused, as location", () => {
   expect(scanPng(png({ trailing: [0] }))).toBe("photo_location");
   expect(scanPng(png({ trailing: [...bytes("....ftypmp42"), 1, 2, 3] }))).toBe("photo_location");
@@ -267,7 +301,7 @@ test("a PDF is not scanned for location", () => {
 
 const OBJECT_ID = "11111111-2222-4333-8444-555555555555";
 
-function storage(options: { info?: Record<string, unknown> | null; file?: Uint8Array<ArrayBuffer>; downloadSize?: number }) {
+function storage(options: { info?: Record<string, unknown> | null; file?: Uint8Array<ArrayBuffer>; parts?: Uint8Array[] }) {
   const calls: string[] = [];
   const file = options.file ?? jpeg();
   const info =
@@ -281,11 +315,24 @@ function storage(options: { info?: Record<string, unknown> | null; file?: Uint8A
           calls.push("info");
           return info;
         },
-        download: async () => {
-          calls.push("download");
-          const blob = new Blob([options.downloadSize ? file.subarray(0, options.downloadSize) : file]);
-          return { data: blob, error: null };
-        },
+        download: () => ({
+          asStream: async () => {
+            calls.push("download");
+            const parts = [...(options.parts ?? [file])];
+            const data = new ReadableStream<Uint8Array>(
+              {
+                pull(controller) {
+                  const part = parts.shift();
+                  if (!part) return controller.close();
+                  calls.push("part");
+                  controller.enqueue(part);
+                },
+              },
+              { highWaterMark: 0 },
+            );
+            return { data, error: null };
+          },
+        }),
       }),
     },
   };
@@ -299,7 +346,7 @@ test("a good file passes, with the id read first and the real size", async () =>
   const { admin, calls } = storage({});
   const result = await run(admin);
   expect(result).toEqual({ ok: true, objectId: OBJECT_ID, mime: JPG, size: jpeg().length });
-  expect(calls).toEqual(["info", "download"]);
+  expect(calls).toEqual(["info", "download", "part"]);
 });
 
 test("too large is refused before anything is downloaded", async () => {
@@ -314,6 +361,20 @@ test("a long cache time is refused before anything is downloaded", async () => {
     expect(await run(admin)).toEqual({ ok: false, code: "cache_time" });
     expect(calls).toEqual(["info"]);
   }
+});
+
+test("a packed file is refused before anything is downloaded", async () => {
+  const { admin, calls } = storage({ info: { contentEncoding: "gzip" } });
+  expect(await run(admin)).toEqual({ ok: false, code: "file_type" });
+  expect(calls).toEqual(["info"]);
+  expect((await run(storage({ info: { contentEncoding: null } }).admin)).ok).toBe(true);
+});
+
+test("a download that gives more than the recorded size is stopped, not collected", async () => {
+  const half = new Uint8Array(600);
+  const { admin, calls } = storage({ info: { size: 1000 }, parts: Array.from({ length: 1000 }, () => half) });
+  expect(await run(admin)).toEqual({ ok: false, code: "file_changed" });
+  expect(calls.filter((c) => c === "part")).toHaveLength(2);
 });
 
 test("the stored type must match the bytes", async () => {
@@ -331,7 +392,7 @@ test("a photo with GPS data is rejected from storage", async () => {
 
 test("a missing object, or a downloaded length that differs from the record, is refused", async () => {
   expect(await run(storage({ info: null }).admin)).toEqual({ ok: false, code: "file_missing" });
-  expect(await run(storage({ downloadSize: 10 }).admin)).toEqual({ ok: false, code: "file_changed" });
+  expect(await run(storage({ parts: [jpeg().subarray(0, 10)] }).admin)).toEqual({ ok: false, code: "file_changed" });
   expect(await run(storage({ info: { id: "not-a-uuid" } }).admin)).toEqual({ ok: false, code: "file_changed" });
   expect(await run(storage({ info: { size: 0 } }).admin)).toEqual({ ok: false, code: "file_changed" });
 });

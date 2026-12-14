@@ -21,6 +21,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { checkStoredFile } from "./check";
+import { keepUpload } from "./keep";
 import { getUploadLimits } from "./queries";
 import { formatSize } from "./size";
 
@@ -41,7 +42,8 @@ const wording: Record<FileKind, Partial<Record<ErrorCode, MessageKey>>> = {
   },
 };
 
-const UUID_PATH = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+// The names prepare_upload gives are version 4. A kept file has a version 8 name (keep.ts).
+const UPLOAD_NAME = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}";
 const notAvailable = () => failed(t("common.not_available"));
 
 /** The text for a code, with the limits filled in when the text names them. */
@@ -136,12 +138,12 @@ async function parentFolder(kind: FileKind, parentId: string, userId: string): P
   return { folder: `${data.homework_id}/${data.student_id}/${data.version}` };
 }
 
-/** The same shape as private.path_in_folder: folder, a slash, a uuid and an extension. */
+/** A path as prepare_upload makes it: folder, a slash, a uuid and an extension. */
 function pathHasShape(path: string, folder: string, kind: FileKind): boolean {
   if (!path.startsWith(`${folder}/`)) return false;
   const rest = path.slice(folder.length + 1);
   const extension = kind === "homework_pdf" ? "pdf" : "(pdf|jpg|png)";
-  return new RegExp(`^${UUID_PATH}\\.${extension}$`).test(rest);
+  return new RegExp(`^${UPLOAD_NAME}\\.${extension}$`).test(rest);
 }
 
 export async function finishUpload(input: UploadDone): Promise<ActionResult<LinkedFile>> {
@@ -155,13 +157,18 @@ export async function finishUpload(input: UploadDone): Promise<ActionResult<Link
   const parent = await parentFolder(kind, parentId, account.id);
   if (!parent || !pathHasShape(path, parent.folder, kind)) return notAvailable();
 
+  // Reading a file takes time and memory, so the database counts how often this person asks.
+  const counted = await (await createClient()).rpc("count_file_check");
+  if (counted.error) return failed(await databaseText(kind, counted.error));
   const limits = await limitsOrNull();
   if (!limits) return failed();
 
+  // Moved first, then checked, so the upload link can't change what was checked.
   const admin = createAdminClient();
+  const kept = await keepUpload(admin, bucketFor[kind], path);
   const checked = await checkStoredFile(admin, {
     bucket: bucketFor[kind],
-    path,
+    path: kept,
     allowed: limits.mimes,
     maxBytes: limits.maxFileMb * 1048576,
     pdfOnly: kind === "homework_pdf",
@@ -173,7 +180,7 @@ export async function finishUpload(input: UploadDone): Promise<ActionResult<Link
     const attached = await admin.rpc("attach_homework_pdf", {
       p_user_id: account.id,
       p_homework_id: parentId,
-      p_path: path,
+      p_path: kept,
       p_object_id: checked.objectId,
       p_size: checked.size,
     });
@@ -183,7 +190,7 @@ export async function finishUpload(input: UploadDone): Promise<ActionResult<Link
   const attached = await admin.rpc("attach_submission_file", {
     p_user_id: account.id,
     p_submission_id: parentId,
-    p_path: path,
+    p_path: kept,
     p_object_id: checked.objectId,
     p_mime: checked.mime,
     p_size: checked.size,

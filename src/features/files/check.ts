@@ -89,6 +89,8 @@ const TAG_INTEROP_IFD = 0xa005;
 const TAG_SUB_IFDS = 0x014a;
 const MAX_IFDS = 64;
 const MAX_ENTRIES = 20000;
+/** A photo has one Exif block. Each one allowed costs a scan, so a file can't bring thousands. */
+const MAX_EXIF_BLOCKS = 4;
 
 /**
  * Walks every IFD that can be reached (IFD0, the next-IFD chain such as IFD1, Exif, Interop and
@@ -171,7 +173,9 @@ function isFrameMarker(m: number): boolean {
 }
 
 function scanJpegApp1(data: Uint8Array, extended: Uint8Array[]): void {
-  if (ascii(data, 0, "Exif") && data[4] === 0 && data[5] === 0) {
+  if (ascii(data, 0, "Exif")) {
+    // Some readers accept any sixth byte, so a block that isn't written properly is refused.
+    if (data[4] !== 0 || data[5] !== 0) unreadable();
     scanTiff(data, 6);
     return;
   }
@@ -183,8 +187,19 @@ function scanJpegApp1(data: Uint8Array, extended: Uint8Array[]): void {
   }
 }
 
+// IPTC fields that name a place: city, sublocation, state, country code and country.
+const IPTC_PLACES = new Set([90, 92, 95, 100, 101]);
+
+/** Photoshop's block. Safari writes a harmless one, so only the fields that name a place are refused. */
+function scanJpegApp13(data: Uint8Array): void {
+  for (let i = 0; i + 2 < data.length; i++) {
+    if (data[i] === 0x1c && data[i + 1] === 2 && IPTC_PLACES.has(data[i + 2])) throw new HasLocation();
+  }
+}
+
 function scanJpeg(b: Uint8Array): "trailing" | "clean" {
   const n = b.length;
+  let exifBlocks = 0;
   const extended: Uint8Array[] = [];
   let i = 2;
   let sawFrame = false;
@@ -219,7 +234,13 @@ function scanJpeg(b: Uint8Array): "trailing" | "clean" {
     i += length;
 
     if (isFrameMarker(marker)) sawFrame = true;
-    if (marker === 0xe1) scanJpegApp1(data, extended);
+    if (marker === 0xe1) {
+      if (ascii(data, 0, "Exif") && ++exifBlocks > MAX_EXIF_BLOCKS) unreadable();
+      scanJpegApp1(data, extended);
+    } else if ((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe) {
+      scanXmp(data); // a comment, or another program's block
+      if (marker === 0xed) scanJpegApp13(data);
+    }
     if (marker === 0xda) {
       if (!sawFrame) unreadable();
       sawScan = true;
@@ -250,6 +271,15 @@ function scanJpeg(b: Uint8Array): "trailing" | "clean" {
 
 const MAX_INFLATED_EACH = 8 * 1024 * 1024;
 const MAX_INFLATED_TOTAL = 16 * 1024 * 1024;
+/** Unpacking even an empty chunk takes time, and a 10 MB file could hold 400,000 of them. */
+const MAX_TEXT_CHUNKS = 50;
+// Every chunk of the PNG standard, its extensions and animated PNG. One we don't know could hold anything.
+const PNG_CHUNKS = new Set(
+  (
+    "IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB cICP mDCV cLLI bKGD hIST pHYs sPLT eXIf tEXt zTXt iTXt " +
+    "tIME oFFs sCAL acTL fcTL fdAT"
+  ).split(" "),
+);
 
 function inflate(data: Uint8Array, budget: { left: number }): Uint8Array {
   try {
@@ -320,21 +350,27 @@ function scanPng(b: Uint8Array): "trailing" | "clean" {
   let i = 8;
   let first = true;
   let sawData = false;
+  let exifBlocks = 0;
+  let textChunks = 0;
 
   for (;;) {
     const length = u32(b, i, false);
     if (length > 0x7fffffff || i + 12 + length > n) unreadable();
     const type = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
-    if (!/^[A-Za-z]{4}$/.test(type)) unreadable();
+    if (!PNG_CHUNKS.has(type)) unreadable();
     const data = b.subarray(i + 8, i + 8 + length);
     i += 12 + length;
 
     if (first && (type !== "IHDR" || length !== 13)) unreadable();
     first = false;
     if (type === "IDAT") sawData = true;
-    else if (type === "eXIf") scanExifBlock(data);
-    else if (type === "tEXt" || type === "zTXt" || type === "iTXt") scanPngText(type, data, budget);
-    else if (type === "IEND") {
+    else if (type === "eXIf") {
+      if (++exifBlocks > MAX_EXIF_BLOCKS) unreadable();
+      scanExifBlock(data);
+    } else if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
+      if (++textChunks > MAX_TEXT_CHUNKS) unreadable();
+      scanPngText(type, data, budget);
+    } else if (type === "IEND") {
       if (length !== 0 || !sawData) unreadable();
       return i === n ? "clean" : "trailing";
     }
@@ -356,8 +392,6 @@ export function scanForLocation(bytes: Uint8Array, mime: FileMime): "ok" | "phot
   }
 }
 
-const normalise = (mime: string | null | undefined) => (mime ?? "").split(";")[0].trim().toLowerCase();
-
 /** Type, then location. `storedMime` is what Storage recorded; `pdfOnly` is for a homework. */
 export function checkBytes(
   bytes: Uint8Array,
@@ -366,7 +400,8 @@ export function checkBytes(
   const mime = sniffMime(bytes);
   if (!mime || !options.allowed.includes(mime)) return { ok: false, code: "file_type" };
   if (options.pdfOnly && mime !== "application/pdf") return { ok: false, code: "file_type" };
-  if (normalise(options.storedMime) !== mime) return { ok: false, code: "file_type" };
+  // Exactly the type: with more after a ";", a browser could read the file as something else.
+  if (options.storedMime !== mime) return { ok: false, code: "file_type" };
   const location = scanForLocation(bytes, mime);
   if (location !== "ok") return { ok: false, code: location };
   return { ok: true, mime };
@@ -382,10 +417,30 @@ type Storage = Pick<ReturnType<typeof createAdminClient>, "storage">;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Reads a stream that should give exactly `size` bytes. Stops, with null, as soon as it gives more. */
+async function readExactly(stream: ReadableStream<Uint8Array>, size: number): Promise<Uint8Array | null> {
+  const bytes = new Uint8Array(size);
+  const reader = stream.getReader();
+  let at = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return at === size ? bytes : null;
+      if (at + value.length > size) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, at);
+      at += value.length;
+    }
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Reads the object's id first, with its details in the same call, then the content. If the object
- * is swapped after this, the attach function sees a different id (C35). The caller passes only a
- * bucket and path it has already tied to the user.
+ * Reads the object's id first, with its details in the same call, then the content. The caller passes
+ * only a bucket and path it has already tied to the user, where no upload link can reach (keepUpload).
  */
 export async function checkStoredFile(
   admin: Storage,
@@ -395,7 +450,7 @@ export async function checkStoredFile(
 
   const info = await files.info(options.path);
   if (info.error || !info.data) return { ok: false, code: "file_missing" };
-  const { id, size, cacheControl, contentType } = info.data;
+  const { id, size, cacheControl, contentType, contentEncoding } = info.data;
   if (typeof id !== "string" || !UUID.test(id) || typeof size !== "number" || size <= 0) {
     return { ok: false, code: "file_changed" };
   }
@@ -403,11 +458,13 @@ export async function checkStoredFile(
   if (size > options.maxBytes) return { ok: false, code: "file_too_large" };
   if (!cacheControlAllowed(cacheControl)) return { ok: false, code: "cache_time" };
 
-  const content = await files.download(options.path);
+  // A packed file is unpacked as it is read, so a small one could fill the memory.
+  if (contentEncoding) return { ok: false, code: "file_type" };
+
+  const content = await files.download(options.path).asStream();
   if (content.error || !content.data) return { ok: false, code: "file_missing" };
-  if (content.data.size !== size) return { ok: false, code: "file_changed" };
-  const bytes = new Uint8Array(await content.data.arrayBuffer());
-  if (bytes.length !== size) return { ok: false, code: "file_changed" };
+  const bytes = await readExactly(content.data, size);
+  if (!bytes) return { ok: false, code: "file_changed" };
 
   const result = checkBytes(bytes, { storedMime: contentType, allowed: options.allowed, pdfOnly: options.pdfOnly });
   if (!result.ok) return result;

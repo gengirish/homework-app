@@ -33,6 +33,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | common.error_slow | This is taking longer than usual. Wait a moment, or try again. |
 | common.error_not_found | We could not find that page. Go back to your home page and try again. |
 | error.rate_limited | You are doing that too quickly. Wait a minute and try again. |
+| error.upload_limit | You have added too many files today. Please try again tomorrow. |
 | error.wrong_state | That cannot be done at this stage. Refresh the page and look again. |
 | error.too_many_files | You can add up to {max_count} files. Remove one before you add another. |
 | error.file_type | We cannot use this kind of file. Please add a PDF, JPG or PNG. |
@@ -477,7 +478,8 @@ Every code raised by the database functions that a person can meet, and the key 
 | file_type | prepare_upload, file checks | error.file_type (or the screen's own, such as student.homework.file_error_type) |
 | photo_location | file checks | error.photo_location |
 | file_too_large | prepare_upload, file checks | error.file_too_large (or student.homework.file_error_too_large) |
-| rate_limited | prepare_upload, chat | error.rate_limited |
+| rate_limited | prepare_upload, count_file_check, chat | error.rate_limited |
+| upload_limit | prepare_upload | error.upload_limit |
 | archived | adding an assignment to an archived class, section or subject | admin.classes.error_archived |
 | in_use | archiving a class, section or subject | admin.classes.error_in_use |
 | email_change_refused | changing a login email | admin.users.email_change_refused |

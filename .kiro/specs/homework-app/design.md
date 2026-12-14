@@ -467,8 +467,14 @@ The database makes every path with a new uuid. Overwriting is never allowed.
 2. A server action calls `prepare_upload` as the user. The database checks rights, state, limits and rate, and returns a bucket and a new path.
 3. The server signs an upload link for that path, with overwriting off. Supabase fixes its life at 2 hours.
 4. The browser uploads straight to Storage with a cache time of 0, and then tells the server.
-5. The server runs the **file check** below.
+5. The server counts the check (`count_file_check`), **moves the file** to a name that no upload link can reach (C48), and runs the **file check** below on the moved file.
 6. If it passes, the server calls `attach_homework_pdf`, `attach_submission_file` or `send_attachment` with the id of the object it checked. The function checks rights, state, path, age and object id again, and links the file.
+
+**Moving the file (C48).** Overwriting is off for the upload link, but Storage applies that only to a plain upload. A resumable upload with the same link replaces the stored file and keeps the object's id, for as long as the link lives. A student could hand in their work and then change it. So:
+
+- `prepare_upload` gives names with a version 4 uuid. The server moves the object to a version 8 name in the same folder, made from the first name, so asking twice gives the same place.
+- The attach functions accept only version 8 names. No upload link is ever made for one.
+- What a student sends to the old path afterwards stays there unlinked, and the sweep removes it.
 
 **File check.** The server reads the object's id **first**, then its details and content, and refuses the file at the first problem.
 
@@ -476,12 +482,14 @@ The database makes every path with a new uuid. Overwriting is never allowed.
 |---|---|
 | Size is within the limit | `file_too_large` |
 | Cache time is `no-cache`, `no-store`, or one `max-age` of 60 or less. Anything else, or nothing at all, is refused (C31) | `cache_time` |
-| First bytes are PDF `25 50 44 46 2D`, JPG `FF D8 FF` or PNG `89 50 4E 47 0D 0A 1A 0A`; that type is allowed; and it matches the stored type | `file_type` |
+| First bytes are PDF `25 50 44 46 2D`, JPG `FF D8 FF` or PNG `89 50 4E 47 0D 0A 1A 0A`; that type is allowed; and it matches the stored type exactly. The file isn't stored packed, such as with gzip | `file_type` |
 | A JPG or PNG holds no location: no GPS block in its EXIF data, no GPS fields in its XMP data, and no extra data after the image ends, where some phones put a short video (C45). Data that can't be read is refused too, as `file_type` (C32) | `photo_location` |
 
-**Limits of the location check:** photos inside a PDF aren't checked, and neither is anything you can see in the picture, such as a house number.
+The server stops reading as soon as it gets more than the recorded size, and refuses a PNG with more than 50 text chunks, so a small file can't use up its time or memory.
 
-**Object id (C35).** Removing a file and uploading another to the same path gives a new object id. The attach function compares the id with the current row in `storage.objects` in its own transaction (`file_changed` if it differs). Reading the id before the content matters: the other way round, a swap in between would pass.
+**Limits of the location check:** photos inside a PDF aren't checked, nor are place names written as ordinary text in a photo's XMP data, or a camera maker's private notes, and neither is anything you can see in the picture, such as a house number.
+
+**Object id (C35).** Removing a file and storing another at the same path gives a new object id. Overwriting it doesn't, which is why the file is moved first. The attach function compares the id with the current row in `storage.objects` in its own transaction (`file_changed` if it differs). Reading the id before the content matters: the other way round, a swap in between would pass.
 
 **A failed upload is left alone.** The server never deletes an object because of a path the browser sent. Otherwise a student could send the path of a locked file, make the check or the attach fail, and have the file deleted. If the path is already linked to the same draft, the attach function reports success and changes nothing. The sweep removes what is left over.
 
@@ -500,7 +508,7 @@ This doesn't conflict with D5 ("no automatic deletion"): an unlinked object was 
 
 A link already issued works until it expires, so a user suspended this second could finish opening one file. With a cache time of 0, that should end after 60 seconds. If someone uploads with their own cache time, it can be at most 60 seconds more. Supabase's docs don't say how its CDN treats a cache time of 0, so **this must be tested on the hosted project at Gate 2 and again at Gate 4** (D-05). Local tests can't show it.
 
-**Remove:** the student deletes the row, which works only in a draft. The object stays until the sweep removes it, which is more than 24 hours after upload. By then the 2-hour upload link has expired, so nobody can put a different file at a path that was once linked (C43).
+**Remove:** the student deletes the row, which works only in a draft. The object stays until the sweep removes it, which is more than 24 hours after upload. Nobody can put a different file at a path that was once linked, because no upload link reaches it (C43, C48).
 
 ### 5.3 Where the secret key is used
 
@@ -696,7 +704,8 @@ Reads for the teacher's screens. The first says who the caller teaches, subject 
 | `removed_messages(conversation)` | Pair, `in_chat` | Returns the id, sender and time of hidden messages, never their text | – |
 | `my_flagged_messages(conversation)` | Pair, `in_chat` | Returns the ids of the caller's **own** flagged messages, for the note to the sender | – |
 | `review_flag(message)` | Admin | Marks a flag as cleared | `already_reviewed` |
-| `prepare_upload(kind, parent_id, mime, size)` | Teacher, student | Checks that the caller may add this file to this draft homework, draft submission or conversation, within limits and rate. Returns bucket and path | `wrong_state`, `file_type`, `file_too_large`, `too_many_files`, `rate_limited` |
+| `prepare_upload(kind, parent_id, mime, size)` | Teacher, student | Checks that the caller may add this file to this draft homework, draft submission or conversation, within limits and rate. Returns bucket and path | `wrong_state`, `file_type`, `file_too_large`, `too_many_files`, `rate_limited`, `upload_limit` |
+| `count_file_check()` | Any active user | Counts one file check. The server calls it as the user before it reads an uploaded file. At most 60 in 10 minutes | `rate_limited` |
 | `get_upload_limits()` | Any active user | Returns size, count and types | – |
 | `log_admin_event(action, target_user, details)` | Admin | Writes an audit entry for two actions the database can't see: `user.invite_sent` and `report.exported`. Section 9 lists what `details` may hold | `bad_action` (any other action, key or kind of value) |
 | `report_homework_status`, `report_late`, `report_performance`, `report_teacher_evaluation`, `report_activity` (from, to, class, subject, teacher) | Admin | The five reports. The screen and the CSV call the same function | – |
@@ -988,3 +997,4 @@ The lead accepted C1 to C28 as the working design on 13 Dec 2026, with changes t
 | C45 | Can a photo carry data after its end? (O-12) | No. It is refused with `photo_location` | Some phones put a video with its own location there | Accept the risk |
 | C46 | Can a user put a phone number on their login? (O-13) | No. The trigger refuses it | It would sit outside `student_contacts` | – |
 | C47 | Can an admin act as someone else by setting a temporary password? (O-14) | Yes. Accepted for the first release, like C21. The log shows who set it, and the person can no longer sign in with their old password | Admins need it for students whose address can't receive mail | Allow it only for those students |
+| C48 | Can an upload link change a file that is already linked? | No. The server moves each upload to a new name before checking it, and the database links only such names | Found by the Phase 2 review: a resumable upload replaces the file even with overwriting off, and keeps the object's id, so a handed-in answer could be changed for up to 2 hours (rule 4). Comparing versions instead would not protect the file after it is linked | – |

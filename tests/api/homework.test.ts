@@ -2,8 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, expect, test, vi } from "vitest";
 
 import { checkStoredFile } from "@/features/files/check";
+import { keepUpload } from "@/features/files/keep";
 
-import { anonymous, maths, people, server, signIn } from "./helpers";
+import { anonymous, maths, people, publishableKey, server, signIn, url } from "./helpers";
 
 vi.mock("server-only", () => ({}));
 
@@ -44,8 +45,32 @@ async function upload(who: SupabaseClient, kind: string, parent: string, file: B
       cacheControl,
     });
   expect((await send()).error).toBeNull();
-  const info = await must(server.storage.from(place.bucket).info(place.path));
-  return { ...place, info, send } as { bucket: string; path: string; info: typeof info; send: typeof send };
+  // As finishUpload does: out of reach of the link, and then looked at.
+  const path = await keepUpload(server, place.bucket, place.path);
+  const info = await must(server.storage.from(place.bucket).info(path));
+  return { bucket: place.bucket as string, uploadPath: place.path as string, token: ticket.token, path, info, send };
+}
+
+/** Storage's other way to upload. It replaces a stored file even with a link that says not to. */
+async function resumable(file: { bucket: string; uploadPath: string; token: string }, content: Blob) {
+  const headers = { apikey: publishableKey, "tus-resumable": "1.0.0", "x-signature": file.token };
+  const text = (value: string) => Buffer.from(value).toString("base64");
+  const started = await fetch(`${url}/storage/v1/upload/resumable/sign`, {
+    method: "POST",
+    headers: {
+      ...headers,
+      "upload-length": String(content.size),
+      "upload-metadata": `bucketName ${text(file.bucket)},objectName ${text(file.uploadPath)},contentType ${text(content.type)}`,
+    },
+  });
+  const location = started.headers.get("location");
+  if (!location) return started.status;
+  const sent = await fetch(`${url}${new URL(location, url).pathname}`, {
+    method: "PATCH",
+    headers: { ...headers, "upload-offset": "0", "content-type": "application/offset+octet-stream" },
+    body: content,
+  });
+  return sent.status;
 }
 
 async function publish(title: string, deadline: Date) {
@@ -79,8 +104,6 @@ test("the six steps up to handing in, through the API", async () => {
   expect(work.file.info).toMatchObject({ size: pdf().size, contentType: "application/pdf" });
   expect(work.file.info.id).toMatch(/^[0-9a-f-]{36}$/);
   expect(work.file.info.cacheControl).toMatch(/^(no-cache|no-store|max-age=0)$/);
-  // The same link can't replace the file that was checked.
-  expect((await work.file.send()).error).not.toBeNull();
 
   const submission = await must(riya.rpc("start_submission", { p_homework_id: work.id }));
   expect(await must(riya.rpc("start_submission", { p_homework_id: work.id }))).toBe(submission);
@@ -106,6 +129,35 @@ test("the six steps up to handing in, through the API", async () => {
   const [row] = await must(anil.from("submissions").select("status, submitted_at").eq("id", submission));
   expect(row).toEqual({ status: "submitted", submitted_at: first.submitted_at });
   expect(await must(kabir.from("submissions").select("id").eq("id", submission))).toEqual([]);
+});
+
+test("C48 the upload link can't change a file once it is linked, whichever way it is used", async () => {
+  const work = await publish("Handed in and locked", new Date(Date.now() + 86_400_000));
+  const submission = await must(riya.rpc("start_submission", { p_homework_id: work.id }));
+  const page = await upload(riya, "submission_file", submission, pdf());
+  const attach = (path: string, object: string) =>
+    server.rpc("attach_submission_file", {
+      p_user_id: people.riya.id, p_submission_id: submission, p_path: path,
+      p_object_id: object, p_mime: "application/pdf", p_size: pdf().size,
+    });
+  expect((await attach(page.path, page.info.id)).error).toBeNull();
+  await must(riya.rpc("submit_submission", { p_submission_id: submission }));
+
+  const other = new Blob(["%PDF-1.4\n% a different answer, written later\n%%EOF"], { type: "application/pdf" });
+  // The link still works, because its path is free again. This is why the file was moved.
+  expect((await page.send()).error).toBeNull();
+  expect(await resumable(page, other)).toBe(204);
+
+  const stored = server.storage.from(page.bucket);
+  expect(await (await must(stored.download(page.uploadPath))).text()).toBe(await other.text());
+  expect(await (await must(stored.download(page.path))).text()).toBe(await pdf().text());
+  expect((await must(stored.info(page.path))).version).toBe(page.info.version);
+  // Moving the new one over the old one is refused by Storage, and linking it where it is by the database.
+  expect(await keepUpload(server, page.bucket, page.uploadPath)).toBe(page.path);
+  expect((await must(stored.info(page.path))).version).toBe(page.info.version);
+  const object = await must(stored.info(page.uploadPath));
+  expect((await attach(page.uploadPath, object.id)).error?.message).toBe("not_found");
+  await stored.remove([page.uploadPath]);
 });
 
 test("R5.2 homework becomes overdue when the database's clock passes the deadline, with no job", async () => {

@@ -13,6 +13,7 @@ export const messages = {
   "common.error_slow": "This is taking longer than usual. Wait a moment, or try again.",
   "common.error_not_found": "We could not find that page. Go back to your home page and try again.",
   "error.rate_limited": "You are doing that too quickly. Wait a minute and try again.",
+  "error.upload_limit": "You have added too many files today. Please try again tomorrow.",
   "error.wrong_state": "That cannot be done at this stage. Refresh the page and look again.",
   "error.too_many_files": "You can add up to {max_count} files. Remove one before you add another.",
   "error.file_type": "We cannot use this kind of file. Please add a PDF, JPG or PNG.",

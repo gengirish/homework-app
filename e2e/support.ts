@@ -109,13 +109,15 @@ export async function setHomework(teacher: { id: string; email: string }, subjec
     .rpc("prepare_upload", { p_kind: "homework_pdf", p_parent_id: homework.id, p_mime: pdf.type, p_size: pdf.size })
     .throwOnError();
   const [slot] = slots as { bucket: string; path: string }[];
-  const uploaded = await server.storage.from(slot.bucket).upload(slot.path, pdf, { contentType: pdf.type });
+  // Only a file the server has moved, with a version 8 name, can be linked (C48).
+  const kept = slot.path.replace(/-4(?=[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$)/, "-8");
+  const uploaded = await server.storage.from(slot.bucket).upload(kept, pdf, { contentType: pdf.type });
   if (uploaded.error) throw uploaded.error;
   await server
     .rpc("attach_homework_pdf", {
       p_user_id: teacher.id,
       p_homework_id: homework.id,
-      p_path: slot.path,
+      p_path: kept,
       p_object_id: uploaded.data.id,
       p_size: pdf.size,
     })

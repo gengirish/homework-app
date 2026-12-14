@@ -18,6 +18,7 @@ const { createClient } = await import("@/lib/supabase/server");
 const { createAdminClient } = await import("@/lib/supabase/admin");
 const { getUploadLimits } = await import("./queries");
 const actions = await import("./actions");
+const { keptPath } = await import("./keep");
 
 const TEACHER = "00000000-0000-4000-8000-0000000000a1";
 const STUDENT = "00000000-0000-4000-8000-0000000000b1";
@@ -38,6 +39,7 @@ type World = {
   /** Files in storage, by path. */
   objects: Record<string, { bytes: Uint8Array<ArrayBuffer>; info?: Record<string, unknown> }>;
   attachError: any;
+  countError: any;
 };
 
 let world: World;
@@ -49,6 +51,7 @@ function install() {
   const user = {
     rpc: (name: string, args: any) => {
       note(`user.rpc:${name}`, args);
+      if (name === "count_file_check") return { error: world.countError };
       return { maybeSingle: async () => ({ data: world.prepared.data?.[0] ?? null, error: world.prepared.error }) };
     },
     from: (table: string) => {
@@ -75,6 +78,13 @@ function install() {
       note("admin.signUrl", { bucket: name, path, seconds });
       return { data: { signedUrl: "https://x.example.com/signed" }, error: null };
     },
+    move: async (from: string, to: string) => {
+      note("admin.move", { bucket: name, from, to });
+      if (!world.objects[from] || world.objects[to]) return { data: null, error: { message: "no" } };
+      world.objects[to] = world.objects[from];
+      delete world.objects[from];
+      return { data: { message: "ok" }, error: null };
+    },
     info: async (path: string) => {
       note("admin.info", path);
       const object = world.objects[path];
@@ -84,10 +94,12 @@ function install() {
         error: null,
       };
     },
-    download: async (path: string) => {
-      note("admin.download", path);
-      return { data: new Blob([world.objects[path].bytes]), error: null };
-    },
+    download: (path: string) => ({
+      asStream: async () => {
+        note("admin.download", path);
+        return { data: new Blob([world.objects[path].bytes]).stream(), error: null };
+      },
+    }),
   });
   const admin = {
     storage: { from: bucket },
@@ -119,6 +131,7 @@ beforeEach(() => {
     prepared: { data: [{ bucket: "submission-files", path: PATH }], error: null },
     objects: { [PATH]: { bytes: jpeg() }, [PDF_PATH]: { bytes: pdf(), info: { contentType: "application/pdf" } } },
     attachError: null,
+    countError: null,
   };
   install();
 });
@@ -188,14 +201,44 @@ test("finishUpload links the file with the session's user id and the object id r
   expect(called("admin.rpc:attach_submission_file")[0].args).toEqual({
     p_user_id: STUDENT,
     p_submission_id: SUBMISSION,
-    p_path: PATH,
+    p_path: keptPath(PATH),
     p_object_id: OBJECT_ID,
     p_mime: "image/jpeg",
     p_size: jpeg().length,
   });
-  const names = log.map((c) => c.name);
-  expect(names.indexOf("admin.info")).toBeLessThan(names.indexOf("admin.download"));
-  expect(names.indexOf("admin.download")).toBeLessThan(names.indexOf("admin.rpc:attach_submission_file"));
+  const names = log.map((c) => c.name).filter((name) => name.startsWith("admin.") && name !== "admin.created");
+  expect(names).toEqual(["admin.move", "admin.info", "admin.download", "admin.rpc:attach_submission_file"]);
+});
+
+test("the file is moved before it is checked, to a name the database accepts and no upload link has", async () => {
+  await actions.finishUpload(done);
+  const kept = called("admin.move")[0].args.to;
+  expect(called("admin.move")[0].args).toEqual({ bucket: "submission-files", from: PATH, to: kept });
+  expect(kept).toMatch(new RegExp(`^${FOLDER}/[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.jpg$`));
+  expect(called("admin.info")[0].args).toBe(kept);
+  expect(called("admin.download")[0].args).toBe(kept);
+  // Another upload never shares it.
+  expect(keptPath(PATH.replace("aaaaaaaa", "aaaaaaab"))).not.toBe(kept);
+});
+
+test("asking again after a lost connection, or with a new file at the upload path, gives the first file", async () => {
+  const first = await actions.finishUpload(done);
+  expect(await actions.finishUpload(done)).toEqual(first);
+  world.objects[PATH] = { bytes: jpeg({ trailing: [1, 2, 3] }) };
+  expect(await actions.finishUpload(done)).toEqual(first);
+  const paths = called("admin.rpc:attach_submission_file").map((c) => c.args.p_path);
+  expect(new Set(paths)).toEqual(new Set([keptPath(PATH)]));
+});
+
+test("a kept file's own path is not accepted from the browser", async () => {
+  expect(await actions.finishUpload({ ...done, path: keptPath(PATH) })).toEqual(notAvailable);
+  expect(called("admin.created")).toHaveLength(0);
+});
+
+test("the database counts each check first, and a refusal reads nothing", async () => {
+  world.countError = { code: "P0001", message: "rate_limited" };
+  expect(await actions.finishUpload(done)).toEqual({ ok: false, message: t("error.rate_limited") });
+  expect(called("admin.created")).toHaveLength(0);
 });
 
 test("the mime and size passed on come from the bytes, not the request", async () => {
@@ -235,12 +278,16 @@ test("a parent the user cannot see looks the same as a path that does not fit", 
 });
 
 test("finishUpload does not link a file that fails the check", async () => {
+  const again = () => delete world.objects[keptPath(PATH)];
   world.objects[PATH] = { bytes: jpeg({ trailing: [1, 2, 3] }) };
   expect(await actions.finishUpload(done)).toEqual({ ok: false, message: t("error.photo_location") });
+  again();
   world.objects[PATH] = { bytes: jpeg(), info: { cacheControl: "max-age=3600" } };
   expect(await actions.finishUpload(done)).toEqual({ ok: false, message: t("error.file_changed") });
+  again();
   world.objects[PATH] = { bytes: jpeg({ app1: [exifBlock(tiff({ ifds: [{ entries: [GPS_POINTER] }] }))] }) };
   expect(await actions.finishUpload(done)).toEqual({ ok: false, message: t("error.photo_location") });
+  again();
   world.objects[PATH] = { bytes: new Uint8Array(12_000_000).fill(1) };
   expect(await actions.finishUpload(done)).toEqual({ ok: false, message: t("student.homework.file_error_too_large", { max_size: "10 MB" }) });
   expect(called("admin.rpc:attach_submission_file")).toHaveLength(0);
@@ -261,13 +308,14 @@ test("a teacher links a homework PDF, and only a PDF", async () => {
   expect(called("admin.rpc:attach_homework_pdf")[0].args).toEqual({
     p_user_id: TEACHER,
     p_homework_id: HOMEWORK,
-    p_path: PDF_PATH,
+    p_path: keptPath(PDF_PATH),
     p_object_id: OBJECT_ID,
     p_size: pdf().length,
   });
   expect(called("user.read:homework")[0].args).toMatchObject({ id: HOMEWORK, teacher_id: TEACHER });
 
   // a photo at a .pdf path is refused: the bytes say JPG
+  delete world.objects[keptPath(PDF_PATH)];
   world.objects[PDF_PATH] = { bytes: jpeg(), info: { contentType: "application/pdf" } };
   expect(await actions.finishUpload(homework)).toEqual({ ok: false, message: t("teacher.homework_create.pdf_error_type") });
   // and a .jpg path is the wrong shape for a homework

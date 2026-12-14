@@ -22,12 +22,20 @@ const limits = { maxFileMb: 10, maxFiles: 3, mimes: ["image/jpeg" as const, "app
 const png = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  // Reset, not only cleared: answers a failed test left unused would go to the next one.
+  vi.resetAllMocks();
 });
 afterEach(cleanup);
 
 function choose(...files: File[]) {
   fireEvent.change(screen.getByLabelText(t("student.homework.add_files")), { target: { files } });
+}
+
+/** "Try again" is off until every upload and the refresh after it are done. */
+async function tryAgain() {
+  const button = () => screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+  await waitFor(() => expect(button().disabled).toBe(false));
+  fireEvent.click(button());
 }
 
 test("with no files the hand-in button is off and says why", () => {
@@ -67,7 +75,7 @@ test("while uploading the hand-in link is off, progress is announced, and leavin
   expect(event.defaultPrevented).toBe(true);
   finish({ ok: true });
   await waitFor(() => expect(refresh).toHaveBeenCalled());
-  expect(screen.getByRole("link", { name: "Check and hand in" })).toBeTruthy();
+  expect(await screen.findByRole("link", { name: "Check and hand in" })).toBeTruthy();
 });
 
 test("beyond the limit nothing is uploaded and the person is told", async () => {
@@ -94,10 +102,10 @@ test("one failure shows which file and why, and can be tried again", async () =>
   choose(png("a.jpg"), png("b.jpg"), png("c.jpg"));
   expect(await screen.findByText("This file is too large.")).toBeTruthy();
   expect(screen.getByText("b.jpg")).toBeTruthy();
-  expect(uploadFile).toHaveBeenCalledTimes(3);
+  await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(3));
   expect(uploadFile.mock.calls.map((c) => c[0].file.name)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
   uploadFile.mockResolvedValueOnce({ ok: true });
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await tryAgain();
   await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(4));
 });
 
@@ -113,7 +121,7 @@ test("trying again when the limit is already reached says so, and uploads nothin
   expect(await screen.findByText("It stopped.")).toBeTruthy();
   // Another tab added the last file meanwhile.
   rerender(at(3));
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await tryAgain();
   expect(await screen.findByText(t("student.homework.error_too_many_files", { max_count: 3 }))).toBeTruthy();
   expect(uploadFile).toHaveBeenCalledTimes(1);
 });

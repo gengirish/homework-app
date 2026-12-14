@@ -54,20 +54,36 @@
 | 2.1 Contracts and database functions | Built |
 | 2.2 File library | Built: uploads go straight to Storage, the server checks the stored file, links live 60 seconds |
 | 2.4 Student dashboard | Built. "Overdue" is decided by the database's clock |
-| 2.3 Teacher's homework and groups | Being built |
-| 2.5 Student's homework page | Being built |
+| 2.3 Teacher's homework and groups | Built: list, drafts, groups, choosing who gets it, publishing, deleting a draft |
+| 2.5 Student's homework page | Built: open the PDF, add and check pages, hand in once, then read only |
 | 2.6 Deadline reminders | Built by the lead: only a few lines were left. **To prove on Vercel:** that the hourly schedule in `vercel.json` reaches the route, and that the route has no public address there |
+| 2.7 Browser tests of the loop | Built: `e2e/homework.spec.ts`, five tests at phone and desktop size |
+| 2.8 Calls that bypass RLS, and an independent review | Done. The secret key is used only for accounts, files and the reminder job, as `design.md` 5.3 allows. The review found one serious hole, now closed: see below |
 | Message when the connection drops | Fixed: it says to check the connection, instead of blaming our side |
 
-**Added to the database in phase 2** (three migrations, not yet on the hosted project):
+**What the review found (14 Dec 2026)**
+
+| Finding | What was done |
+|---|---|
+| **High.** After handing in, a student could still change the file for up to 2 hours, by using the old upload link as a "resumable" upload. Shown on the local Storage | Each upload is moved out of reach of its link before it is checked, and the database links only moved files (C48). Tested against the real Storage |
+| A small packed file, or a PNG with thousands of tiny chunks, could use up the server's memory or time | The server reads no more than the recorded size, refuses packed files, and limits the chunks |
+| No limit on how often a file is checked, or on uploads in a day | 60 checks in 10 minutes and 150 uploads in a day, for each person |
+| Location data in unusual parts of a photo | Comments, other programs' blocks, place fields and unknown PNG chunks are now checked too |
+| Leftover files are never deleted | **Still open.** The sweep is part of 3.4. It must be running before real students use the app |
+| The reminder job doesn't check who calls it | **To prove on Vercel** (see 2.6). A stranger could only start the job early: it returns nothing, and a second run adds nothing |
+
+**Added to the database in phase 2** (four migrations, not yet on the hosted project):
 
 - `save_homework`: a draft and its targets are saved in one step. Before, a draft that named a student who had since left the teacher could never be published, because the teacher couldn't see or remove that target.
 - `count_homework_audience`, `my_students`, `my_homework_counts`: facts a teacher's screen can't work out alone, or would get wrong past the API's limit of 1,000 rows.
 - `create_deadline_reminders`: the hourly job.
+- `count_file_check`, a daily upload limit, and kept files (C48).
+
+**Texts to move:** some short texts on the homework screens are written in the code instead of `docs/copy/ui-copy.md`. Move them before the copy review.
 
 **Last full check, 14 Dec 2026, on `68abbbc`:** types, lint, 355 unit tests, 33 API tests, 3,990 database assertions, build, and 50 browser tests all pass.
 
-**Proven against the real local Storage:** an upload link can't overwrite a file that was checked; a disguised program and a long cache time are refused.
+**Proven against the real local Storage:** an upload link can't change a linked file, whichever way it is used; a disguised program and a long cache time are refused.
 
 **Still to prove at gate 2:** a 60-second link really expires on the hosted project; iPhone HEIC photos, compressing and opening files on real phones; the reminder schedule on Vercel.
 

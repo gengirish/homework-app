@@ -1126,6 +1126,7 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: undefined
       }
+      count_file_check: { Args: never; Returns: undefined }
       count_homework_audience: {
         Args: { p_homework_id: string }
         Returns: number
