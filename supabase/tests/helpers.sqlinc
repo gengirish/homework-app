@@ -460,3 +460,181 @@ set local session_replication_role = origin;
 drop table t_people;
 
 -- ===== END OF FIXTURES =====================================================================
+
+-- ===== ADDED BY TASK 1.4b (test files 70 to 99). Nothing above this line was changed. ============
+-- t.codes('OT')                 people behind a role code of the matrix: AD adm, AT tA, OT tB/tSci/tNone, OS s1, XS s2/s3, SU the nine, AN anon
+-- t.deny(id, sql, roles, ans)   one assertion per role code in `roles` (space separated): all its people get `ans`
+--                               (default P0001 not_found; the code AN always expects 42501). Labels: '<id>/<CODE>: ...'
+-- t.step(who, sql)              runs one statement as `who` and KEEPS its effect (unlike t.exec); returns the row count, or
+--                               'E:<state>[:<message>]' when it failed (that statement alone is undone). Use it to run the
+--                               steps of a time case in order, then check access with t.x(...) between and after the steps.
+-- t.xaud(label, who, sql, ent, expected)   result of the statement, then 'true'/'false': did it write at least one NEW audit_log
+--                               row that names `ent` (in entity_id, before or after)? expected like '1|true'
+-- t.xnoaud(label, who, sql, expected)      same, but expected '<n>|<number of NEW audit rows, any>'
+-- t.mkuser(key, role, status, temp)        one more person, built like the fixture people (t.id(key), t.sid(key))
+-- t.setup(sql)                  runs sql as the superuser with triggers off (to build a state that has no function to build it)
+create function t.codes(c text) returns text[] language sql immutable as $$
+  select case c when 'AD' then array['adm'] when 'AT' then array['tA'] when 'OT' then array['tB','tSci','tNone']
+    when 'OS' then array['s1'] when 'XS' then array['s2','s3'] when 'SU' then t.grp('SU') when 'AN' then array['anon'] end $$;
+
+create function t.deny(id text, q text, roles text default 'AD AT OT OS XS SU AN', ans text default 'E:P0001:not_found')
+returns setof text language plpgsql as $$
+declare c text;
+begin
+  foreach c in array string_to_array(roles, ' ') loop
+    return next t.xs(id || '/' || c || ': ' || case when c = 'AN' then 'signed out, no EXECUTE grant' else 'refused with the same error as a missing target' end,
+                     t.codes(c), q, case when c = 'AN' then 'E:42501' else ans end);
+  end loop;
+end $$;
+
+create function t.step(who text, q text) returns text language plpgsql as $$
+declare v_q text := replace(q, '%me%', t.uid_of(who)); v_n bigint; v_st text; v_msg text;
+begin
+  begin
+    perform t.act(who);
+    if v_q ~* '^\s*(select|with|table|values)\M' then
+      execute 'select count(*) from (' || v_q || ') as q__' into v_n;
+    else
+      execute v_q; get diagnostics v_n = row_count;
+    end if;
+    perform t.back();
+    execute 'set constraints all immediate';
+    return v_n::text;
+  exception when others then
+    get stacked diagnostics v_st = returned_sqlstate, v_msg = message_text;
+    perform t.back();
+    return 'E:' || v_st || case when v_st = 'P0001' then ':' || v_msg else '' end;
+  end;
+end $$;
+
+create function t.xaud(label text, who text, q text, ent text, expected text) returns text language plpgsql as $$
+declare mx bigint;
+begin
+  select coalesce(max(id), 0) into mx from public.audit_log;
+  return is(t.exec(who, q, format($c$select (count(*) > 0)::text from public.audit_log where id > %s and (entity_id = %L or before::text like %L or after::text like %L)$c$,
+                                  mx, ent, '%' || ent || '%', '%' || ent || '%')), expected, label);
+end $$;
+
+create function t.xnoaud(label text, who text, q text, expected text) returns text language plpgsql as $$
+declare mx bigint;
+begin
+  select coalesce(max(id), 0) into mx from public.audit_log;
+  return is(t.exec(who, q, format($c$select count(*)::text from public.audit_log where id > %s$c$, mx)), expected, label);
+end $$;
+
+create function t.setup(q text) returns void language plpgsql as $$
+begin
+  execute 'set local session_replication_role = replica';
+  execute q;
+  execute 'set local session_replication_role = origin';
+end $$;
+
+create function t.mkuser(k text, r text, st text default 'active', tmp boolean default false) returns void language plpgsql as $$
+begin
+  execute 'set local session_replication_role = replica';
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change,
+    email_change_token_new, email_change_token_current, reauthentication_token, phone_change, phone_change_token)
+  values ('00000000-0000-0000-0000-000000000000', t.id(k), 'authenticated', 'authenticated', 'tap-' || lower(k) || '@example.com', 'x', now(),
+    '{"provider": "email", "providers": ["email"]}', '{}', now(), now(), '', '', '', '', '', '', '', '');
+  insert into auth.sessions (id, user_id, created_at, updated_at) values (t.sid(k), t.id(k), now(), now());
+  insert into public.profiles (id, role, full_name, first_name, status, must_change_password)
+  values (t.id(k), r::public.user_role, 'Tap ' || k, k, st::public.user_status, tmp);
+  if r = 'student' then
+    insert into public.student_contacts (student_id, email, phone, address, guardian_name, guardian_phone)
+    values (t.id(k), 'tap-' || lower(k) || '@example.com', '+9198' || lpad((abs(hashtext(k)) % 100000000)::text, 8, '0'), 'Example Road, Pune', 'Guardian of ' || k, '+9197' || lpad((abs(hashtext(k)) % 100000000)::text, 8, '0'));
+  end if;
+  execute 'set local session_replication_role = origin';
+end $$;
+grant execute on all functions in schema t to public;
+
+-- t.xl(label, who, sql, pattern)   passes when the result text matches the LIKE pattern (e.g. 'E:P0001:incomplete%')
+create function t.xl(label text, who text, q text, pat text) returns text language plpgsql as $$
+declare v text := t.run(who, q);
+begin return ok(v like pat, label || ' [got ' || v || ', want like ' || pat || ']'); end $$;
+grant execute on all functions in schema t to public;
+
+-- t.obj(path)                      the id the fixtures give to the storage object stored at `path` (t.id('obj:' || path))
+-- t.putobj(bucket, path, size, age_hours)   stores (or replaces) an object, as if uploaded `age_hours` ago
+-- t.age(path, age_hours)           moves the stored date of an existing object back
+create function t.obj(path text) returns uuid language sql immutable as $$ select t.id('obj:' || path) $$;
+create function t.putobj(bkt text, path text, sz int default 500, age_h int default 0) returns void language plpgsql as $$
+begin
+  execute 'set local session_replication_role = replica';
+  insert into storage.objects (id, bucket_id, name, metadata, created_at, updated_at)
+  values (t.obj(path), bkt, path, jsonb_build_object('size', sz), now() - make_interval(hours => age_h), now() - make_interval(hours => age_h))
+  on conflict (id) do update set metadata = excluded.metadata, created_at = excluded.created_at, updated_at = excluded.updated_at;
+  execute 'set local session_replication_role = origin';
+end $$;
+create function t.age(path text, age_h int) returns void language plpgsql as $$
+begin
+  execute 'set local session_replication_role = replica';
+  update storage.objects set created_at = now() - make_interval(hours => age_h), updated_at = now() - make_interval(hours => age_h) where id = t.obj(path);
+  execute 'set local session_replication_role = origin';
+end $$;
+grant execute on all functions in schema t to public;
+
+-- t.scn(label, setup_sql, who, sql, check_sql, expected)   a scenario that is undone afterwards: runs setup_sql as the superuser with
+--     triggers off (may be null), then sql as `who`, then check_sql as the superuser; the answer is  '<check result>'  or, when sql failed,
+--     'E:<state>[:<message>]'. With check_sql null the answer is the row count of sql. Nothing persists after the call.
+create function t.scn(label text, setup_q text, who text, q text, check_q text, expected text) returns text language plpgsql as $$
+declare
+  v_res text; v_n bigint; v_st text; v_msg text;
+  v_q text := replace(q, '%me%', t.uid_of(who));
+begin
+  begin
+    if setup_q is not null then perform t.setup(setup_q); end if;
+    begin
+      perform t.act(who);
+      if v_q ~* '^\s*(select|with|table|values)\M' then
+        execute 'select count(*) from (' || v_q || ') as q__' into v_n;
+      else
+        execute v_q; get diagnostics v_n = row_count;
+      end if;
+      perform t.back();
+      execute 'set constraints all immediate';
+      if check_q is null then v_res := v_n::text; else execute check_q into v_res; end if;
+    exception when others then
+      get stacked diagnostics v_st = returned_sqlstate, v_msg = message_text;
+      perform t.back();
+      v_res := 'E:' || v_st || case when v_st = 'P0001' then ':' || v_msg else '' end;
+    end;
+    raise exception '%', coalesce(v_res, 'NULL') using errcode = 'TP001';
+  exception when sqlstate 'TP001' then
+    get stacked diagnostics v_msg = message_text;
+    v_res := v_msg;
+  end;
+  perform t.back();
+  return is(v_res, expected, label);
+end $$;
+grant execute on all functions in schema t to public;
+
+-- ===== ADDED BY TASK 1.4b, part 2 (scenarios) =====
+-- The constraint mode set by an earlier undone scenario can leak into the next one, so every scenario starts deferred.
+create function t.after(label text, setup_q text, steps text, chk_who text, chk_sql text, expected text) returns text language plpgsql as $$
+begin
+  set constraints all deferred;
+  return t.scn(label, setup_q, 'su', steps, 'select t.run(' || quote_literal(chk_who) || ', ' || quote_literal(chk_sql) || ')', expected);
+end $$;
+create function t.afters(label text, setup_q text, steps text, chk_su text, expected text) returns text language plpgsql as $$
+begin
+  set constraints all deferred;
+  return t.scn(label, setup_q, 'su', steps, chk_su, expected);
+end $$;
+-- t.after(label, setup_q, steps, chk_who, chk_sql, expected)   undone scenario: setup (superuser), steps, then check as chk_who
+-- t.afters(label, setup_q, steps, chk_su, expected)            the same, check run as the superuser
+-- t.steps('tA', 'sql', 'setup', 'sql', ...)  text: one select running each statement in order and keeping its effect
+--                               (who 'setup' means t.setup(sql)); use it as the `steps` of t.after / t.afters
+-- t.R(who, sql)                 text: the SQL fragment  t.run('who','sql')  (quoted safely)
+-- t.cat(frag, frag, ...)        text: 'select frag || '|' || frag ...'  use it as the check of t.afters
+create function t.steps(variadic p text[]) returns text language plpgsql as $$
+declare i int; r text[] := '{}';
+begin
+  for i in 1..array_length(p, 1) by 2 loop
+    r := r || case when p[i] = 'setup' then format('t.setup(%L)::text', p[i+1]) else format('t.step(%L, %L)', p[i], p[i+1]) end;
+  end loop;
+  return 'select ' || array_to_string(r, ', ');
+end $$;
+create function t.R(who text, q text) returns text language sql as $$ select format('t.run(%L, %L)', who, q) $$;
+create function t.cat(variadic f text[]) returns text language sql as $$ select 'select ' || array_to_string(f, ' || ''|'' || ') $$;
+grant execute on all functions in schema t to public;
