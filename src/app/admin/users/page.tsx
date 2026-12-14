@@ -7,7 +7,6 @@ import { ReactivateButton } from "@/features/users/components/reactivate-button"
 import { StatusBadge } from "@/features/users/components/status-badge";
 import { formatPhone, roleLabel } from "@/features/users/labels";
 import { listUsers, pageSize } from "@/features/users/queries";
-import { extra } from "@/features/users/text";
 import { requireRole } from "@/lib/auth/session";
 import { userFilters } from "@/lib/contracts/users";
 import { t } from "@/lib/copy";
@@ -54,7 +53,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
               aria-describedby="ua-q-hint"
             />
             <p className="hint" id="ua-q-hint">
-              {extra.searchHint}
+              {t("admin.users.search_hint")}
             </p>
           </div>
           <div className="field">

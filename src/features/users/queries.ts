@@ -258,7 +258,7 @@ export async function getUserDetail(id: string): Promise<UserDetail | null> {
   };
 }
 
-/** The sections a new student can be placed in, newest class first. Archived ones are left out. */
+/** The sections a new student can be placed in, with the school year, because names repeat each year. Archived ones are left out. */
 export async function listPlacements(): Promise<{ id: string; label: string }[]> {
   await requireRole("admin");
   const supabase = await createClient();
@@ -272,7 +272,7 @@ export async function listPlacements(): Promise<{ id: string; label: string }[]>
     .filter((section) => classOf.has(section.class_id))
     .map((section) => ({
       id: section.id,
-      label: `${classOf.get(section.class_id)!.name}-${section.name}`,
+      label: `${classOf.get(section.class_id)!.name}-${section.name} (${classOf.get(section.class_id)!.academic_year})`,
     }))
     .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
 }

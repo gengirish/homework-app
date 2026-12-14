@@ -12,7 +12,6 @@ import { ReactivateButton } from "@/features/users/components/reactivate-button"
 import { StatusBadge } from "@/features/users/components/status-badge";
 import { roleLabel } from "@/features/users/labels";
 import { getUserDetail } from "@/features/users/queries";
-import { extra } from "@/features/users/text";
 import { requireRole } from "@/lib/auth/session";
 import { id } from "@/lib/contracts/fields";
 import { t } from "@/lib/copy";
@@ -103,7 +102,7 @@ export default async function UserPage({ params, searchParams }: PageProps<"/adm
         {user.emailDeliverable ? (
           <MailActions userId={user.id} name={user.fullName} invitePending={user.invitePending} />
         ) : (
-          <p className="muted small">{extra.noMail}</p>
+          <p className="muted small">{t("admin.users.error_no_mail")}</p>
         )}
         <p className="muted small">A paused or closed account is signed out at once, even on a phone that is still signed in.</p>
       </div>

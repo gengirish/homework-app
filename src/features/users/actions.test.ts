@@ -3,7 +3,6 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { t } from "@/lib/copy";
 
-import { extra } from "./text";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -233,7 +232,7 @@ test("a temporary password is made on the server, shown once and never logged or
 test("if the profile can't be made, the new login is deleted and the admin is told it was not made", async () => {
   world.recordsError = { code: "23505", message: "boom" };
   const result = await actions.createUser(null, form(student));
-  expect(result).toEqual({ ok: false, message: extra.createNotMade });
+  expect(result).toEqual({ ok: false, message: t("admin.users.create_error_not_made") });
   expect(calls).toContain("auth.deleteUser");
   expect(args["auth.deleteUser"][0]).toBe(NEW_ID);
   expect(calls).not.toContain("rpc:log_admin_event");
@@ -244,7 +243,7 @@ test("if the clean-up fails too, the answer is still that the account was not ma
   world.recordsError = { code: "XX000", message: "boom" };
   world.deleteError = { name: "AuthApiError", status: 500 };
   const result = await actions.createUser(null, form(student));
-  expect(result).toEqual({ ok: false, message: extra.createNotMade });
+  expect(result).toEqual({ ok: false, message: t("admin.users.create_error_not_made") });
 });
 
 test("a login that turns out to have a profile is never deleted, even when step 2 fails", async () => {
@@ -308,7 +307,7 @@ test("the temporary password flow sets the flag before it sets the password", as
   expect(order).toEqual(["admin.rpc:require_password_change", "auth.updateUserById"]);
   expect(args["admin.rpc:require_password_change"][0]).toMatchObject({ p_actor: ADMIN, p_user_id: NEW_ID });
   const password = (result as any).data.password;
-  expect(args["auth.updateUserById"][0]).toEqual({ id: NEW_ID, attributes: { password } });
+  expect(args["auth.updateUserById"][0]).toEqual({ id: NEW_ID, attributes: { password, email_confirm: true } });
   expect(JSON.stringify(args["admin.rpc:require_password_change"])).not.toContain(password);
 });
 
@@ -324,12 +323,12 @@ test("if the password can't be set after the flag, the admin is told to try agai
   world.profiles.add(NEW_ID);
   world.updateUserError = { name: "AuthApiError", status: 500 };
   const result = await actions.setTemporaryPassword(null, form({ userId: NEW_ID }));
-  expect(result).toEqual({ ok: false, message: extra.passwordFailed.replace(/\{name\}/g, "Riya Nair") });
+  expect(result).toEqual({ ok: false, message: t("admin.users.temp_password_error").replace(/\{name\}/g, "Riya Nair") });
 });
 
 test("an admin can't set a temporary password on their own account", async () => {
   const result = await actions.setTemporaryPassword(null, form({ userId: ADMIN }));
-  expect(result).toEqual({ ok: false, message: extra.ownPassword });
+  expect(result).toEqual({ ok: false, message: t("admin.users.temp_password_error_own") });
   expect(calls.filter((call) => call.startsWith("admin.rpc") || call.startsWith("auth."))).toEqual([]);
 });
 
@@ -401,7 +400,7 @@ test("a reset is refused for an address that can't receive mail", async () => {
   world.flags = [{ user_id: NEW_ID, must_change_password: true, email_deliverable: false }];
   world.authUser = { email: "riya@example.com", email_confirmed_at: "2026-12-01T00:00:00Z" };
   const result = await actions.sendPasswordReset(null, form({ userId: NEW_ID }));
-  expect(result).toEqual({ ok: false, message: extra.noMail });
+  expect(result).toEqual({ ok: false, message: t("admin.users.error_no_mail") });
   expect(calls).not.toContain("auth.reset");
 });
 

@@ -24,13 +24,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { generateTemporaryPassword } from "./temporary-password";
-import { extra } from "./text";
 import type { CreateDone, Done, PasswordDone } from "./types";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const done = (message: string): { ok: true; data: Done } => ({ ok: true, data: { message } });
-const fill = (text: string, name: string) => text.replace(/\{name\}/g, name);
 const refresh = (id?: string) => {
   revalidatePath("/admin/users");
   if (id) revalidatePath(`/admin/users/${id}`);
@@ -133,7 +131,7 @@ export async function createUser(_: ActionState<CreateDone>, form: FormData): Pr
     // The login can do nothing without a profile. Delete it, but never one that has a profile.
     // If we can't tell, leave it: a login with no profile has no access either way.
     if ((await profileExists(supabase, userId)) === false) await admin.auth.admin.deleteUser(userId);
-    return failed(extra.createNotMade);
+    return failed(t("admin.users.create_error_not_made"));
   }
 
   // 3. The invite goes in the audit log. The account is made either way, so a failure here isn't shown.
@@ -153,7 +151,7 @@ export async function createUser(_: ActionState<CreateDone>, form: FormData): Pr
   refresh();
   const made = t("admin.users.create_success", { name: data.fullName });
   const message = classMissing
-    ? `${made} ${fill(extra.createClassMissing, data.fullName)}`
+    ? `${made} ${t("admin.users.create_class_missing", { name: data.fullName })}`
     : invite
       ? `${made} ${t("admin.users.invite_sent", { name: data.fullName })}`
       : made;
@@ -175,12 +173,12 @@ export async function resendInvite(_: ActionState<Done>, form: FormData): Promis
   if (!found.profile) return failed(t("common.not_available"));
   const flags = await adminUserFlags(supabase, found.profile.id);
   if (!flags) return failed();
-  if (!flags.email_deliverable) return failed(extra.noMail);
+  if (!flags.email_deliverable) return failed(t("admin.users.error_no_mail"));
 
   const admin = createAdminClient();
   const auth = await admin.auth.admin.getUserById(found.profile.id);
   if (auth.error || !auth.data.user?.email) return failed();
-  if (!invitePending(auth.data.user)) return failed(fill(extra.resendNotPending, found.profile.full_name));
+  if (!invitePending(auth.data.user)) return failed(t("admin.users.invite_not_pending", { name: found.profile.full_name }));
 
   // A new invite cancels the old link.
   const sent = await admin.auth.admin.inviteUserByEmail(auth.data.user.email, {
@@ -203,17 +201,17 @@ export async function sendPasswordReset(_: ActionState<Done>, form: FormData): P
   const flags = await adminUserFlags(supabase, found.profile.id);
   if (!flags) return failed();
   // R2.5: nothing is sent to an address that can't receive mail.
-  if (!flags.email_deliverable) return failed(extra.noMail);
+  if (!flags.email_deliverable) return failed(t("admin.users.error_no_mail"));
 
   const admin = createAdminClient();
   const auth = await admin.auth.admin.getUserById(found.profile.id);
   if (auth.error || !auth.data.user?.email) return failed();
   const name = found.profile.full_name;
-  if (invitePending(auth.data.user)) return failed(fill(extra.resetNotPending, name));
+  if (invitePending(auth.data.user)) return failed(t("admin.users.reset_invite_pending", { name: name }));
 
   const sent = await admin.auth.resetPasswordForEmail(auth.data.user.email);
   if (sent.error) return failed(loginErrorText(sent.error));
-  return done(fill(extra.resetSent, name));
+  return done(t("admin.users.reset_sent", { name: name }));
 }
 
 export async function setTemporaryPassword(
@@ -224,7 +222,7 @@ export async function setTemporaryPassword(
   const input = parseForm(temporaryPasswordRequest, form);
   if (!input.ok) return input;
   // The person is locked out until they choose a new password, and an admin must not lock themselves out.
-  if (input.data.userId === actor.id) return failed(extra.ownPassword);
+  if (input.data.userId === actor.id) return failed(t("admin.users.temp_password_error_own"));
   const supabase = await createClient();
   const found = await readProfile(supabase, input.data.userId);
   if (found.error) return failed();
@@ -242,8 +240,12 @@ export async function setTemporaryPassword(
   if (flagged.error) return failed(errorText(flagged.error));
 
   // Setting a password through the Auth admin API ends all of the person's sessions.
-  const changed = await admin.auth.admin.updateUserById(found.profile.id, { password });
-  if (changed.error) return failed(fill(extra.passwordFailed, name));
+  const changed = await admin.auth.admin.updateUserById(found.profile.id, {
+    password,
+    // Someone who never used their invite has an unconfirmed address, and Auth would refuse this password.
+    email_confirm: true,
+  });
+  if (changed.error) return failed(t("admin.users.temp_password_error", { name: name }));
 
   refresh(found.profile.id);
   return { ok: true, data: { message: t("admin.users.temp_password_success", { name }), password } };
@@ -322,8 +324,8 @@ export async function saveContacts(_: ActionState<Done>, form: FormData): Promis
     .select("student_id")
     .single();
   if (error) {
-    // 23514 is a check in the database: with alerts on, the guardian's number can't go or change.
-    if (error.code === "23514") return failed(extra.phoneBlocked);
+    // 23514 is a check in the database: with alerts on, the guardian's number can't be removed.
+    if (error.code === "23514") return failed(t("admin.users.error_phone_in_use"));
     return failed(t("admin.users.save_error"));
   }
   refresh(input.data.studentId);
