@@ -9,7 +9,7 @@
 
 | Task | Result |
 |---|---|
-| 0.1 Repo, scaffold, CI | Type-check, lint, unit test, build and browser smoke test pass on this machine. The CI workflow is written but has never run, because there is no GitHub repo yet |
+| 0.1 Repo, scaffold, CI | Type-check, lint, unit test, build and browser smoke test pass on this machine. The CI workflow is written but has never run, because of the GitHub account's billing |
 | 0.2 Specs | 16 modules, 257 requirements, each covered by a task. Choices C1-C47 are in `design.md` section 12 |
 | 0.3 Permission matrix | 24 tables, 3 buckets, 42 functions, 519 rules. Matches `design.md` in both directions. No SQL exists yet |
 | 0.4 Wireframes | 12 screens. Every state checked in Chromium: no sideways scrolling at 375, 768, 1024 and 1280 px; no small buttons or text under 14 px at 375 px |
@@ -53,16 +53,34 @@
 
 **Still to measure:** what `has_live_session()` costs per query with 500 students (5.x, load test).
 
+## Online (since 14 Dec 2026)
+
+| What | Where |
+|---|---|
+| Code | Private GitHub repo `gengirish/homework-app`, pull request 1 (`phase-1` into `main`) |
+| App | https://homework-app-nine-ebon.vercel.app, Vercel project `homework-app`, Mumbai. The owner chose to put Phase 1 in Production. Deployed by hand with `vercel deploy --prod`; pushes don't deploy |
+| Database | Supabase `homework-app-preview`, free plan, Mumbai. Invented people only. `seed.sql` was not run there |
+| Test accounts | Random passwords in `.env.hosted-accounts.local` in the main checkout (git ignores it) |
+
+- **These are the project owner's own accounts.** D12 proposes that the client owns them, so they may have to move before real data goes in.
+- **CI has never run.** GitHub refuses to start jobs until the account's billing is fixed.
+- **Invite and reset emails don't work online yet.** The free plan refuses our email templates without our own mail sender (D11). Use temporary passwords until then.
+- **Applying settings:** `supabase config push` fails because of those templates. Until a mail sender exists, push a copy of `config.toml` without the three `[auth.email.template.*]` blocks.
+
+**Proven online:** all seven migrations apply; the linter finds nothing; the security advisor has no errors (its warnings are the functions people are meant to call and the 24-hour email links). Sign-up is refused. Row estimates are refused. A password change that skips our server is refused. A token stops working at sign-out. Teachers see only their students and no contact details. Admin, teacher, student and suspended student each land on the right page at phone size.
+
+**Found online:** when the network fails during sign-in, the app says "Something went wrong on our side". It should say to check the connection. Fix in phase 2.
+
 ## To set on the hosted project (not in `config.toml`)
 
 - Turn on Auth "IP address forwarding". Without it, the whole school shares one sign-in limit (30 tries in 5 minutes).
-- Copy the three email templates and the 24-hour link lifetime. Turn off sign-ups and anonymous sign-in.
+- Copy the three email templates (needs our own mail sender). The link lifetime and sign-up settings are done.
 - Turn off Realtime "Allow public access". Leave only `public` among the exposed schemas.
 
 ## To prove on the hosted project (the first two at gate 1, file links at gates 2 and 4)
 
-- The setting that runs `private.check_request()` before each request takes effect, and ending sessions from a trigger is allowed.
-- Auth never re-hashes a password at sign-in. The password trigger would refuse that, and the person couldn't sign in.
+- Changing a login email, or turning an account back on, ends the old sessions there too.
+- Auth never re-hashes a password at sign-in. The password trigger would refuse that, and the person couldn't sign in. Normal sign-ins work.
 - A file link really stops working after 60 seconds, with Supabase's cache in between (C31).
 
 ## This machine
