@@ -193,6 +193,16 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.classes.reassign_success | {teacher} now has {count} students' work to mark. |
 | admin.classes.transfer_result_left | {moved} pieces of homework were moved. {left} are waiting for a teacher, and are in the Needs a teacher list. |
 | admin.classes.error_archived | That class, section or subject is archived. Choose another, or bring it back first. |
+| admin.classes.move_success | {student} is now in {section}. |
+| admin.classes.remove_success | {student} is now in no section. |
+| admin.classes.replace_success | {new_teacher} now takes over from {old_teacher}. |
+| admin.classes.move_open_none | Also move open homework to the new teachers, where one teacher takes over. |
+| admin.classes.move_open_one | Also move 1 open homework item to the new teachers, where one teacher takes over. |
+| admin.classes.move_open_many | Also move up to {count} open homework items to the new teachers, where one teacher takes over. |
+| admin.classes.replace_open_none | Also move open homework to {teacher}. |
+| admin.classes.replace_open_one | Also move 1 open homework item to {teacher}. |
+| admin.classes.replace_open_many | Also move {count} open homework items to {teacher}. |
+| admin.classes.move_open_hint | If you leave this off, the homework waits under "Needs a teacher" until you give it to someone. |
 
 ## 4. Admin: chat moderation (`admin.moderation`)
 

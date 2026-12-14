@@ -8,7 +8,7 @@ import {
   listActiveTeachers,
   listOpenWork,
 } from "@/features/allocation/queries";
-import { texts } from "@/features/allocation/texts";
+import { replaceOpenLabel } from "@/features/allocation/texts";
 import { requireRole } from "@/lib/auth/session";
 import { t } from "@/lib/copy";
 
@@ -65,7 +65,7 @@ export default async function ReplaceConfirmPage({
       <ConfirmForm
         kind="replace"
         fields={{ assignmentId: assignment.id, toTeacherId: next.id }}
-        tick={{ label: texts.replaceOpenLabel(count, next.name), hint: texts.moveOpenHint }}
+        tick={{ label: replaceOpenLabel(count, next.name), hint: t("admin.classes.move_open_hint") }}
         submitLabel="Replace teacher now"
         pendingText="Replacing"
         danger

@@ -21,7 +21,7 @@ import { failed, parseForm, type ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 
 import { allocationErrorText, duplicateNameText, isUniqueViolation } from "./errors";
-import { leftText, texts } from "./texts";
+import { leftText } from "./texts";
 
 /** What a finished action tells the screen. `warning` is a second line shown beside the message. */
 export type Done = { message: string; warning?: string };
@@ -205,14 +205,17 @@ export async function moveStudent(_: AllocationState, form: FormData): Promise<R
   const student = await nameOf(supabase, studentId, "The student");
   if (error) return failed(allocationErrorText("move", error, { student }));
   const { moved, left } = counts(data);
-  let message: string = texts.removedFromSection(student);
+  let message: string = t("admin.classes.remove_success", { student });
   if (sectionId) {
     const { data: section } = await supabase
       .from("sections")
       .select("name, classes(name)")
       .eq("id", sectionId)
       .maybeSingle();
-    message = texts.moveSuccess(student, section ? `${section.classes?.name}-${section.name}` : "the new section");
+    message = t("admin.classes.move_success", {
+      student,
+      section: section ? `${section.classes?.name}-${section.name}` : "the new section",
+    });
   }
   refresh();
   return done(message, left > 0 ? leftText(moved, left) : undefined);
@@ -261,7 +264,7 @@ export async function replaceTeacher(_: AllocationState, form: FormData): Promis
   const oldTeacher = before.data ? await nameOf(supabase, before.data.teacher_id, "the old teacher") : "the old teacher";
   const { moved, left } = counts(data);
   refresh();
-  return done(texts.replaceSuccess(oldTeacher, teacher), left > 0 ? leftText(moved, left) : undefined);
+  return done(t("admin.classes.replace_success", { old_teacher: oldTeacher, new_teacher: teacher }), left > 0 ? leftText(moved, left) : undefined);
 }
 
 export async function reassignHomework(_: AllocationState, form: FormData): Promise<Result> {

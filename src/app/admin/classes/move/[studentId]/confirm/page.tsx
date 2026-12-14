@@ -7,7 +7,7 @@ import { ConfirmForm } from "@/features/allocation/components/confirm-form";
 import { first, uuidOf } from "@/features/allocation/params";
 import { getStudent, getStudentAssignments, listOpenSections, listOpenWork } from "@/features/allocation/queries";
 import { accessAfterMove } from "@/features/allocation/teaching";
-import { texts } from "@/features/allocation/texts";
+import { moveOpenLabel } from "@/features/allocation/texts";
 import { requireRole } from "@/lib/auth/session";
 import { moveStudentForm } from "@/lib/contracts/allocation";
 import { t } from "@/lib/copy";
@@ -90,7 +90,7 @@ export default async function MoveConfirmPage({
       <ConfirmForm
         kind="move"
         fields={{ studentId: student.id, sectionId: sectionId ?? "", rollNumber: rollNumber ? String(rollNumber) : "" }}
-        tick={losing.length > 0 ? { label: texts.moveOpenLabel(openCount), hint: texts.moveOpenHint } : undefined}
+        tick={losing.length > 0 ? { label: moveOpenLabel(openCount), hint: t("admin.classes.move_open_hint") } : undefined}
         submitLabel={sameSection ? "Change roll number" : sectionId ? "Move student now" : "Take out of section"}
         pendingText="Saving"
         danger={losing.length > 0}

@@ -117,18 +117,21 @@ export async function listSubjects(showArchived: boolean): Promise<SubjectRow[]>
 
 export type OpenSection = { id: string; classId: string; label: string };
 
-/** Sections that can take a student: neither the section nor its class is archived. */
+/**
+ * Sections that can take a student: neither the section nor its class is archived. The year is in the
+ * label because two years can both have a Class 8-A.
+ */
 export async function listOpenSections(): Promise<OpenSection[]> {
   const supabase = await createClient();
   const rows = ok(
     await supabase
       .from("sections")
-      .select("id, class_id, name, classes!inner(name, archived_at)")
+      .select("id, class_id, name, classes!inner(name, academic_year, archived_at)")
       .is("archived_at", null)
       .is("classes.archived_at", null),
   );
   return rows
-    .map((s) => ({ id: s.id, classId: s.class_id, label: `${s.classes.name}-${s.name}` }))
+    .map((s) => ({ id: s.id, classId: s.class_id, label: `${s.classes.name}-${s.name} (${s.classes.academic_year})` }))
     .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
 }
 

@@ -12,7 +12,6 @@ import {
   listSubjects,
 } from "@/features/allocation/queries";
 import { teachersFor } from "@/features/allocation/teaching";
-import { texts } from "@/features/allocation/texts";
 import { requireRole } from "@/lib/auth/session";
 import { t } from "@/lib/copy";
 
@@ -70,7 +69,7 @@ export default async function TransferConfirmPage({
           old.length > 0
             ? {
                 label: t("admin.classes.transfer_reassign_option", { count: openCount, new_teacher: next.name }),
-                hint: texts.moveOpenHint,
+                hint: t("admin.classes.move_open_hint"),
               }
             : undefined
         }
