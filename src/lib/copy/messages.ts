@@ -295,6 +295,7 @@ export const messages = {
   "student.homework.submit_button": "Hand in",
   "student.homework.submit_disabled_no_files": "Add at least one file before you hand in.",
   "student.homework.submit_confirm": "Hand in this work? You are handing in {count} files. Once you hand in, you cannot change it. Only your teacher can send it back to you.",
+  "student.homework.submit_confirm_one": "Hand in this work? You are handing in 1 file. Once you hand in, you cannot change it. Only your teacher can send it back to you.",
   "student.homework.submit_confirm_late": "The deadline was {deadline}. You can still hand in, but your work will be marked as late. Once you hand in, you cannot change it. Only your teacher can send it back to you.",
   "student.homework.submit_confirm_yes": "Yes, hand in",
   "student.homework.submit_confirm_no": "Go back",
