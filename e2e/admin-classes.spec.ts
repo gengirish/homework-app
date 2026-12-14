@@ -77,7 +77,7 @@ test("moving a student changes who can see them, at once", async ({ page }) => {
   // The homework was left behind on purpose, so it waits until the admin gives it to a teacher.
   await page.goto("/admin/classes");
   await page.getByRole("link", { name: new RegExp(`^Give ${homework.title}`) }).click();
-  await choose(page, "Teacher who will be responsible", second.name);
+  await choose(page, "Teacher who will be responsible", `${second.name} (teaches 1 of 1)`);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.locator("main form").getByRole("button").last().click();
   await expect(page.getByText(new RegExp(`^${second.name} now has`))).toBeVisible();

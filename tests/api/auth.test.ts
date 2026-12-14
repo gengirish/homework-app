@@ -185,6 +185,9 @@ describe("access ends at once", () => {
     expect((await set("suspended")).error).toBeNull();
     expect(await names()).toBe(0);
     expect((await set("active")).error).toBeNull();
+    // M-suspended-14: the pause may have been for a lost phone, so the old session stays dead.
+    expect(await names()).toBe(0);
+    expect((await kabir.client.auth.refreshSession()).error).not.toBeNull();
     const again = await signIn(people.kabir);
     expect((await again.client.from("profiles").select("id")).data?.length).toBe(before);
   });

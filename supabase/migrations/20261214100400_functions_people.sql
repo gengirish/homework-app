@@ -58,6 +58,11 @@ begin
     raise exception 'not_allowed';
   end if;
   update public.profiles set status = p_status where id = p_user_id;
+  -- While paused, the status blocks them. Their old sessions must not come back to life afterwards: the
+  -- pause may have been for a lost phone.
+  if p_status = 'active' then
+    delete from auth.sessions where user_id = p_user_id;
+  end if;
   perform private.audit(
     'user.status_changed', 'profiles', p_user_id::text,
     jsonb_build_object('status', v_profile.status), jsonb_build_object('status', p_status),

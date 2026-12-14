@@ -974,11 +974,12 @@ The same for both statuses, with a token that is still valid.
 | M-suspended-04 | The same | `my_account` | Their own role, names, status and password flag only | DB |
 | M-suspended-05 | The same | Asks for an upload or download link | Refused | DB and API |
 | M-suspended-06 | The same | Joins `conversation:{id}` or `user:{user_id}` | Refused | API |
-| M-suspended-08 | The same | Signs in again or refreshes the session | Refused by Supabase Auth, because the login is blocked | API |
+| M-suspended-08 | The same | Signs in again or refreshes the session | Supabase Auth allows it (F3), but the new token gets only what M-suspended-01 to 06 allow | API |
 | M-suspended-09 | Student | Holds a draft when suspended, and is made active again | The draft and its files are as before. The deadline hasn't moved | DB |
 | M-suspended-12 | Anyone, active, whose session has been ended (signed out, or ended by an admin) | M-suspended-01 to 03, 05 and 06, with the old token | The same refusals. `my_account` still answers, with their own status only | DB and API |
 | M-suspended-13 | Anyone, active | Uses a token with no `session_id`, or with another user's `session_id` | The same refusals | DB |
 | M-suspended-10 | Anyone made active again | Everything above | Works as before, with the same assignments, and the same conversations unless the pair ended meanwhile (M-transfer-40) | DB |
+| M-suspended-14 | Anyone made active again | Uses a token or refreshes a session from before that moment | The refusals of M-suspended-12. They must sign in again | API |
 | M-suspended-11 | Admin, teacher or student | Was already connected to a channel | No more events arrive on either topic, although the connection may stay open | API |
 
 ### A temporary password: before it is changed

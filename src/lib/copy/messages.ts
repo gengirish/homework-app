@@ -91,7 +91,7 @@ export const messages = {
   "admin.users.temp_password_success": "The temporary password is set. Give it to {name} in person.",
   "admin.users.suspend_confirm": "Pause the account for {name}? They will be signed out straight away and cannot sign in until you turn it back on.",
   "admin.users.suspend_success": "The account for {name} is paused.",
-  "admin.users.unsuspend_success": "The account for {name} is active again.",
+  "admin.users.unsuspend_success": "The account for {name} is active again. {name} must sign in again on every device.",
   "admin.users.deactivate_confirm": "Close the account for {name}? They lose access at once. Their past work and messages stay on record.",
   "admin.users.deactivate_success": "The account for {name} is closed.",
   "admin.users.contacts_title": "Contact details and consent",
