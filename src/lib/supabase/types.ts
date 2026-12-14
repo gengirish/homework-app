@@ -1097,6 +1097,10 @@ export type Database = {
         Args: { p_actor: string; p_new_email: string; p_user_id: string }
         Returns: undefined
       }
+      approve_password_change: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       attach_homework_pdf: {
         Args: {
           p_homework_id: string

@@ -56,6 +56,7 @@ Supabase Auth is a public service, and no setting or trigger of ours closes thes
 | K1 | Without signing in, test whether an email address has an account: Auth's one-time-code call answers differently, and so does a second reset request within a short time | Shows only "an account exists": no name, role or school data. Auth limits tries per source, and the CAPTCHA in task 4.8 covers both calls. **Our own screens give the same answer in every case** |
 | K2 | While signed in, test the same thing by asking to change their own email to a guessed address | As K1. The change itself is always refused |
 | K3 | While signed in, make the app's sender email any address, through the same call. Auth sends the message before our trigger refuses | The message says that nothing was changed, and Auth limits how many are sent |
-| K4 | Sign in with a one-time link sent to their own address, instead of a password | They need that mailbox, and a password reset already gives as much. It doesn't get around suspension or a temporary password |
+| K4 | Closed on 14 Dec 2026. A sign-in with a link or code sent by email gives nothing, because only a sign-in with a password counts. (The address could be a stranger's, typed by mistake) | - |
+| K5 | Closed on 14 Dec 2026. Auth let anyone with a signed-in phone set a new password without the old one, even while paused. The database now refuses a password that our server hasn't approved | - |
 
 If K1 is not acceptable, the fix is to put every Auth call behind our own server with a CAPTCHA, which Supabase doesn't support directly. Raise it before task 4.8.

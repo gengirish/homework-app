@@ -303,8 +303,8 @@ test("the temporary password flow sets the flag before it sets the password", as
   world.profiles.add(NEW_ID);
   const result = await actions.setTemporaryPassword(null, form({ userId: NEW_ID }));
   expect(result?.ok).toBe(true);
-  const order = calls.filter((call) => call === "admin.rpc:require_password_change" || call === "auth.updateUserById");
-  expect(order).toEqual(["admin.rpc:require_password_change", "auth.updateUserById"]);
+  const order = calls.filter((call) => call.startsWith("admin.rpc:") || call === "auth.updateUserById");
+  expect(order).toEqual(["admin.rpc:require_password_change", "admin.rpc:approve_password_change", "auth.updateUserById"]);
   expect(args["admin.rpc:require_password_change"][0]).toMatchObject({ p_actor: ADMIN, p_user_id: NEW_ID });
   const password = (result as any).data.password;
   expect(args["auth.updateUserById"][0]).toEqual({ id: NEW_ID, attributes: { password, email_confirm: true } });

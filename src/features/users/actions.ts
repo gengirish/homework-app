@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireRole } from "@/lib/auth/session";
+import { setPassword } from "@/features/auth/set-password";
 import {
   consentForm,
   contactsForm,
@@ -239,12 +240,8 @@ export async function setTemporaryPassword(
   });
   if (flagged.error) return failed(errorText(flagged.error));
 
-  // Setting a password through the Auth admin API ends all of the person's sessions.
-  const changed = await admin.auth.admin.updateUserById(found.profile.id, {
-    password,
-    // Someone who never used their invite has an unconfirmed address, and Auth would refuse this password.
-    email_confirm: true,
-  });
+  // This also ends all of the person's sessions.
+  const changed = await setPassword(found.profile.id, password);
   if (changed.error) return failed(t("admin.users.temp_password_error", { name: name }));
 
   refresh(found.profile.id);

@@ -11,6 +11,7 @@
 -- Acting     t.act('key') / t.act('anon') / t.act('service') then t.back(). Prefixes on a key build a bad token:
 --              'ghost:tA'   real user, session_id that has no row in auth.sessions
 --              'nosid:tA'   real user, no session_id at all
+--              'link:tA'    real user and session, but signed in with an emailed link instead of a password
 --              'wrongsid:tA' real user, session_id of somebody else
 --              'su'       the superuser connection itself (no role switch), for "as a superuser, check ..."
 --              'service'  role service_role
@@ -107,11 +108,14 @@ begin
   v_sub := t.id(v_key);
   v_sid := t.sid(v_key);
   v_claims := jsonb_build_object('sub', v_sub, 'role', 'authenticated', 'aud', 'authenticated',
-                                 'session_id', v_sid);
+                                 'session_id', v_sid, 'amr', '[{"method": "password", "timestamp": 1}]'::jsonb);
   if who like 'ghost:%' then
     v_claims := jsonb_set(v_claims, '{session_id}', to_jsonb(t.sid('nobody-' || v_key)));
   elsif who like 'nosid:%' then
     v_claims := v_claims - 'session_id';
+  elsif who like 'link:%' then
+    -- signed in with a link or code from an email, not with a password
+    v_claims := jsonb_set(v_claims, '{amr}', '[{"method": "otp", "timestamp": 1}]');
   elsif who like 'meta:%' then
     -- a user who has edited their own user_metadata to say they are an admin (M-auth-08)
     v_claims := v_claims || jsonb_build_object('user_metadata', jsonb_build_object('role', 'admin', 'user_role', 'admin', 'is_admin', true),

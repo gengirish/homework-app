@@ -12,6 +12,8 @@ import { createClient } from "@/lib/supabase/server";
 import type { Account } from "@/lib/auth/session";
 import type { Database } from "@/lib/supabase/types";
 
+import { setPassword } from "./set-password";
+
 /** What went wrong in a call to Auth, read from `error.code`. Never from the message text. */
 export type AuthFailure = "rate_limited" | "captcha" | "credentials" | "weak" | "same" | "link" | "other";
 
@@ -91,8 +93,10 @@ export async function changeOwnPassword(input: {
   if (check === "error") return failed();
 
   const admin = createAdminClient();
-  const updated = await admin.auth.admin.updateUserById(input.userId, { password: input.password });
+  const updated = await setPassword(input.userId, input.password);
   if (updated.error) {
+    // Every session has ended by now, so sign this person in again with the password they still have.
+    await (await createAuthClient()).signInWithPassword({ email: input.email, password: input.current });
     const kind = authFailure(updated.error);
     if (kind === "weak") return fieldError("password", t("auth.reset.new_error_weak"));
     if (kind === "same") return fieldError("password", t("auth.force_change.error_same"));
@@ -127,15 +131,20 @@ export async function setPasswordFromLink(input: {
     return { ok: false, failure: verified.error ? authFailure(verified.error) : "link" };
   }
   const userId = verified.data.user.id;
-
   const admin = createAdminClient();
-  const updated = await admin.auth.admin.updateUserById(userId, { password: input.password });
+
+  // The school has said that this address can't receive its mail, so it may be a stranger's. Anyone can
+  // ask Auth to send a link there, so it is refused here, where it would be used.
+  const person = await admin.from("profiles").select("email_deliverable").eq("id", userId).maybeSingle();
+  if (person.error) return { ok: false, failure: "other" };
+  if (!person.data?.email_deliverable) return { ok: false, failure: "link" };
+
+  // Also ends the session that the link has just made.
+  const updated = await setPassword(userId, input.password);
   if (updated.error) return { ok: false, failure: authFailure(updated.error) };
 
   // Best effort: the password is saved, and a stale flag only means one more forced change.
   await admin.rpc("clear_must_change_password", { p_user_id: userId });
-  const token = verified.data.session?.access_token;
-  if (token) await admin.auth.admin.signOut(token, "local").catch(() => undefined);
   // Whoever was signed in in this browser is signed out, so the next sign-in is a clean one.
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);

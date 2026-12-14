@@ -142,7 +142,21 @@ select t.x('M-auth-09/AD: ... for an admin''s login too', 'su', $$update auth.us
 select t.x('M-auth-09/XS: the table owner cannot get around it either', 'su', $$update auth.users set email = 'tap-new-s2@example.com' where id = t.id('s2')$$, 'E:P0001:email_change_refused');
 select t.x('M-auth-09/OS: and the case of the address does not matter (upper case is a new value)', 'su', $$update auth.users set email = 'TAP-S1@EXAMPLE.COM' where id = t.id('s1')$$, 'E:P0001:email_change_refused');
 select t.x('M-auth-09/AD: clearing a pending change is always allowed', 'su', $$update auth.users set email_change = '', email_change_token_new = '' where id = t.id('s1')$$, '1');
-select t.x('M-auth-09/AT: so is changing a password', 'su', $$update auth.users set encrypted_password = 'x2' where id = t.id('s1')$$, '1');
+select t.x('M-auth-09/AT: a new password without approval is refused', 'su', $$update auth.users set encrypted_password = 'x2' where id = t.id('s1')$$, 'E:P0001:password_change_refused');
+select t.x('M-auth-09/AT: with an approval it is allowed, once', 'su',
+  $$with ok as (select public.approve_password_change(t.id('s1'))) update auth.users set last_sign_in_at = now() from ok where id = t.id('s1')$$, '1');
+select public.approve_password_change(t.id('s1'));
+select is((select count(*) from auth.sessions where user_id = t.id('s1')), 0::bigint, 'M-approved_password_changes-01/AT: the approval ends every session first');
+update auth.users set encrypted_password = 'x3' where id = t.id('s1');
+select is((select encrypted_password::text from auth.users where id = t.id('s1')), 'x3', 'M-approved_password_changes-01/AT: the approved change is saved');
+select t.x('M-approved_password_changes-01/AT: a second change with the same approval is refused', 'su', $$update auth.users set encrypted_password = 'x4' where id = t.id('s1')$$, 'E:P0001:password_change_refused');
+select public.approve_password_change(t.id('s1'));
+update private.approved_password_changes set expires_at = now() - interval '1 second';
+select t.x('M-approved_password_changes-01/AT: so is one with an approval that has expired', 'su', $$update auth.users set encrypted_password = 'x4' where id = t.id('s1')$$, 'E:P0001:password_change_refused');
+select public.approve_password_change(t.id('s2'));
+select t.x('M-approved_password_changes-01/AT: and one with an approval for someone else', 'su', $$update auth.users set encrypted_password = 'x4' where id = t.id('s1')$$, 'E:P0001:password_change_refused');
+select t.xs('M-approved_password_changes-01/AD: nobody with a token can approve', array['adm', 'tA', 's1', 'anon'], $$select public.approve_password_change(t.id('s1'))$$, 'E:42501');
+select t.xs('M-approved_password_changes-01/AD: or read or write the table', array['adm', 'tA', 's1', 'anon', 'service'], $$insert into private.approved_password_changes (user_id) values (t.id('s2'))$$, 'E:42501');
 select t.x('M-auth-09/OT: so is recording a sign-in', 'su', $$update auth.users set last_sign_in_at = now() where id = t.id('s1')$$, '1');
 select t.x('M-auth-09/OS: writing the same email back is not a change', 'su', $$update auth.users set email = email where id = t.id('s1')$$, '1');
 select t.x('M-auth-09/XS: creating an account is not affected', 'su',

@@ -14,6 +14,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- A token outlives its session. This makes sign-out, and ending sessions, take effect at once (C44).
+-- Auth also signs people in with a link or code sent by email, if asked directly. The school can have
+-- typed a stranger's address, so only a sign-in with a password counts. `amr` is in the signed token.
 create function private.has_live_session() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
@@ -21,7 +23,7 @@ language sql stable security definer set search_path = '' as $$
     where s.id = nullif(auth.jwt() ->> 'session_id', '')::uuid
       and s.user_id = auth.uid()
       and (s.not_after is null or s.not_after > now())
-  );
+  ) and coalesce(auth.jwt() -> 'amr' @> '[{"method": "password"}]', false);
 $$;
 
 create function private.is_active() returns boolean

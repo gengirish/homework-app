@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "vitest";
 
-import { anonymous, authCall, password, people, publishableKey, server, signIn, url } from "./helpers";
+import { anonymous, authCall, password, people, publishableKey, server, setPassword, signIn, url } from "./helpers";
 
 const contactEmail = async (id: string) =>
   (await server.from("student_contacts").select("email").eq("student_id", id).single()).data?.email;
@@ -40,8 +40,9 @@ describe("accounts exist only when the school makes them", () => {
     expect((await authCall("PUT", "user", { data: { role: "admin" } }, token)).status).toBe(200);
     const { client } = await signIn(people.kabir);
     const contacts = await client.from("student_contacts").select("student_id");
-    expect((contacts.data ?? []).filter((row) => row.student_id !== people.kabir.id)).toEqual([]);
-    expect((await client.from("audit_log").select("id")).data ?? []).toEqual([]);
+    // Not even their own row: contact details are for admins only (M-student_contacts-07).
+    expect(contacts).toMatchObject({ error: null, data: [] });
+    expect(await client.from("audit_log").select("id")).toMatchObject({ error: null, data: [] });
   });
 });
 
@@ -114,6 +115,7 @@ describe("login emails and phones", () => {
     const client = anonymous();
     return {
       client,
+      old,
       userId,
       open: async () =>
         (await client.auth.verifyOtp({ type, token_hash: link.data.properties!.hashed_token })).data.session,
@@ -136,10 +138,14 @@ describe("login emails and phones", () => {
   test("M-email-10 whoever was already signed in is signed out when the email changes", async () => {
     const stranger = await wrongAddress("invite");
     expect(await stranger.open()).not.toBeNull();
-    const seen = async () => (await stranger.client.from("profiles").select("id")).data?.length;
+    expect((await stranger.client.auth.getUser()).error).toBeNull();
+    await setPassword(stranger.userId, "a-strangers-password");
+    const { client } = await signIn({ email: stranger.old }, "a-strangers-password");
+    const seen = async () => (await client.from("profiles").select("id")).data?.length;
     expect(await seen()).toBe(1);
     await stranger.correct();
     expect(await seen()).toBe(0);
+    expect((await client.auth.refreshSession()).error).not.toBeNull();
     expect((await stranger.client.auth.refreshSession()).error).not.toBeNull();
   });
 
@@ -196,9 +202,34 @@ describe("access ends at once", () => {
     const { client, token } = await signIn(people.tara);
     expect((await client.from("profiles").select("id")).data).toEqual([]);
     expect((await client.rpc("my_account")).data).toMatchObject([{ must_change_password: true }]);
-    expect((await authCall("PUT", "user", { password: "another-local-1" }, token)).status).toBe(200);
+    const refused = await authCall("PUT", "user", { password: "another-local-1" }, token);
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(refused.text).toContain("password_change_refused");
     expect((await client.from("profiles").select("id")).data).toEqual([]);
-    await server.auth.admin.updateUserById(people.tara.id, { password });
+  });
+
+  test("M-suspended-15 nobody can set a password behind the app's back, paused or not", async () => {
+    const admin = await signIn(people.admin);
+    const thief = await signIn(people.dev);
+    const steal = () => authCall("PUT", "user", { password: "stolen-local-1" }, thief.token);
+    expect((await steal()).text).toContain("password_change_refused");
+    const set = (status: string) => admin.client.rpc("set_user_status", { p_user_id: people.dev.id, p_status: status });
+    expect((await set("suspended")).error).toBeNull();
+    expect((await steal()).text).toContain("password_change_refused");
+    expect((await set("active")).error).toBeNull();
+    await expect(signIn(people.dev, "stolen-local-1")).rejects.toThrow();
+    await expect(signIn(people.dev)).resolves.toBeDefined();
+  });
+
+  test("M-suspended-16 a sign-in with an emailed link gives nothing", async () => {
+    const link = await server.auth.admin.generateLink({ type: "magiclink", email: people.om.email });
+    const client = anonymous();
+    const used = await client.auth.verifyOtp({ type: "magiclink", token_hash: link.data.properties!.hashed_token });
+    expect(used.data.session).not.toBeNull();
+    const seen = await client.from("profiles").select("id");
+    expect(seen.error).toBeNull();
+    expect(seen.data).toEqual([]);
+    expect((await client.rpc("get_upload_limits")).error?.message).toBe("not_found");
   });
 });
 
@@ -206,10 +237,9 @@ describe("passwords and invites", () => {
   test("R2.17 a password set by the server ends every session", async () => {
     const { client } = await signIn(people.isha);
     expect((await client.from("profiles").select("id")).data?.length).toBeGreaterThan(0);
-    const set = await server.auth.admin.updateUserById(people.isha.id, { password: "another-local-2" });
-    expect(set.error).toBeNull();
+    await setPassword(people.isha.id, "another-local-2");
     expect((await client.from("profiles").select("id")).data).toEqual([]);
-    await server.auth.admin.updateUserById(people.isha.id, { password });
+    await setPassword(people.isha.id, password);
   });
 
   test("R2.4 a resent invite cancels the earlier link", async () => {
@@ -228,7 +258,9 @@ describe("passwords and invites", () => {
 describe("contact details", () => {
   test("M-leak-01/02/03 joins and filters give a teacher nothing", async () => {
     const { client } = await signIn(people.anil);
-    expect((await client.from("student_contacts").select("*")).data ?? []).toEqual([]);
+    const direct = await client.from("student_contacts").select("*");
+    expect(direct.error).toBeNull();
+    expect(direct.data).toEqual([]);
     const joined = await client
       .from("profiles")
       .select("id, student_contacts!student_contacts_student_id_fkey(*)");
@@ -243,17 +275,22 @@ describe("contact details", () => {
     expect((await guess("+91%")).data).toEqual((await guess("+99%")).data);
   });
 
-  test("M-leak-16/18 no role can list, sign or add files directly", async () => {
-    for (const person of [people.admin, people.anil, people.riya]) {
-      const { client } = await signIn(person);
-      for (const bucket of ["homework-pdfs", "submission-files", "chat-attachments"]) {
-        expect((await client.storage.from(bucket).list()).data ?? []).toEqual([]);
-        expect((await client.storage.from(bucket).createSignedUrl("a/b.pdf", 60)).error).not.toBeNull();
-        const upload = await client.storage
-          .from(bucket)
-          .upload("a/b.pdf", new Blob(["%PDF-"], { type: "application/pdf" }));
-        expect(upload.error).not.toBeNull();
+  test("M-leak-16/18 no role can list, sign, read or add files directly", async () => {
+    const path = "review/real-file.pdf";
+    const pdf = () => new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    for (const bucket of ["homework-pdfs", "submission-files", "chat-attachments"]) {
+      // A real file, so that a refusal can't be "there is no such file".
+      const put = await server.storage.from(bucket).upload(path, pdf(), { upsert: true });
+      expect(put.error).toBeNull();
+      expect((await server.storage.from(bucket).createSignedUrl(path, 60)).error).toBeNull();
+      for (const person of [people.admin, people.anil, people.riya]) {
+        const files = (await signIn(person)).client.storage.from(bucket);
+        expect((await files.list("review")).data ?? []).toEqual([]);
+        expect((await files.createSignedUrl(path, 60)).error).not.toBeNull();
+        expect((await files.download(path)).error).not.toBeNull();
+        expect((await files.upload("review/new.pdf", pdf())).error).not.toBeNull();
       }
+      await server.storage.from(bucket).remove([path]);
     }
   });
 });

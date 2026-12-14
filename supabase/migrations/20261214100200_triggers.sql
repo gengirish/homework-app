@@ -614,6 +614,10 @@ begin
   update public.conversations set last_message_at = new.created_at
   where id = new.conversation_id
   returning * into v_conversation;
+  -- The policy saw an open chat, but it can have closed while we waited for the row above.
+  if v_conversation.closed_at is not null then
+    raise insufficient_privilege using message = 'not_found';
+  end if;
   v_other := case
     when new.sender_id = v_conversation.teacher_id then v_conversation.student_id
     else v_conversation.teacher_id
@@ -683,6 +687,16 @@ begin
   if (coalesce(new.phone, '') <> '' and new.phone is distinct from old.phone)
     or (coalesce(new.phone_change, '') <> '' and new.phone_change is distinct from old.phone_change) then
     raise exception 'email_change_refused';
+  end if;
+
+  -- Auth lets anyone who holds a signed-in phone set a new password without the old one, even while
+  -- they are paused. So a password changes only right after the server has approved it. A login with no
+  -- password yet is an invite: Auth gives it a random one when the link is opened.
+  if coalesce(old.encrypted_password, '') <> '' and new.encrypted_password is distinct from old.encrypted_password then
+    delete from private.approved_password_changes where user_id = new.id and expires_at > now();
+    if not found then
+      raise exception 'password_change_refused';
+    end if;
   end if;
 
   foreach v_wanted in array array[

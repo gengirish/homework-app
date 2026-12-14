@@ -236,6 +236,20 @@ language sql security definer set search_path = '' as $$
   update public.profiles set must_change_password = false where id = p_user_id and must_change_password;
 $$;
 
+-- Called by the server just before it sets a password. It ends every session first, so that nobody who is
+-- signed in as this person can use the approval for a password of their own.
+create function public.approve_password_change(p_user_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.profiles where id = p_user_id) then
+    raise exception 'not_found';
+  end if;
+  delete from auth.sessions where user_id = p_user_id;
+  insert into private.approved_password_changes (user_id) values (p_user_id)
+  on conflict (user_id) do update set expires_at = excluded.expires_at;
+end;
+$$;
+
 create function public.approve_email_change(p_actor uuid, p_user_id uuid, p_new_email text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -627,5 +641,6 @@ grant execute on function
   public.create_user_records(uuid, uuid, public.user_role, text, text, jsonb, boolean, boolean),
   public.require_password_change(uuid, uuid, boolean),
   public.clear_must_change_password(uuid),
+  public.approve_password_change(uuid),
   public.approve_email_change(uuid, uuid, text)
 to service_role;

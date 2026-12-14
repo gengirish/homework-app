@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
     resetPasswordForEmail: vi.fn(),
   },
   stateless: { signInWithPassword: vi.fn(), verifyOtp: vi.fn(), rpc: vi.fn() },
-  admin: { updateUserById: vi.fn(), signOut: vi.fn(), rpc: vi.fn() },
+  admin: { updateUserById: vi.fn(), signOut: vi.fn(), rpc: vi.fn(), profile: vi.fn() },
   cookieClient: { getUser: vi.fn(), signOut: vi.fn() },
   getAccount: vi.fn(),
   requireRole: vi.fn(),
@@ -51,6 +51,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: { admin: { updateUserById: mocks.admin.updateUserById, signOut: mocks.admin.signOut } },
     rpc: mocks.admin.rpc,
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.admin.profile }) }) }),
   }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: mocks.cookieClient }) }));
@@ -101,6 +102,7 @@ beforeEach(() => {
   mocks.cookieClient.signOut.mockResolvedValue({ error: null });
   mocks.admin.signOut.mockResolvedValue({ error: null });
   mocks.admin.rpc.mockResolvedValue({ error: null });
+  mocks.admin.profile.mockResolvedValue({ data: { email_deliverable: true }, error: null });
   mocks.admin.updateUserById.mockResolvedValue({ error: null });
   mocks.authClient.signInWithPassword.mockResolvedValue({ error: null });
   mocks.cookieClient.getUser.mockResolvedValue({ data: { user: { id: "u1", email: "riya@example.com" } } });
@@ -230,11 +232,24 @@ describe("choosePasswordFromLink", () => {
     });
     expect(await redirectOf(choosePasswordFromLink(null, link()))).toBe("/login?password-saved=1");
     expect(mocks.stateless.verifyOtp).toHaveBeenCalledWith({ token_hash: "hash123", type: "recovery" });
-    expect(mocks.admin.updateUserById).toHaveBeenCalledWith("linked-user", { password: "a-long-password" });
+    expect(mocks.admin.updateUserById).toHaveBeenCalledWith("linked-user", { password: "a-long-password", email_confirm: true });
+    expect(mocks.admin.rpc).toHaveBeenNthCalledWith(1, "approve_password_change", { p_user_id: "linked-user" });
     expect(mocks.admin.rpc).toHaveBeenCalledWith("clear_must_change_password", { p_user_id: "linked-user" });
     // A visitor signed in as someone else in this browser ends up signed out.
     expect(mocks.cookieClient.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(mocks.cookieClient.getUser).not.toHaveBeenCalled();
+  });
+
+  it("refuses a link sent to an address that can't receive the school's mail", async () => {
+    mocks.stateless.verifyOtp.mockResolvedValue({
+      data: { user: { id: "linked-user" }, session: { access_token: "tmp" } },
+      error: null,
+    });
+    mocks.admin.profile.mockResolvedValue({ data: { email_deliverable: false }, error: null });
+    const result = await choosePasswordFromLink(null, link());
+    expect(result).toMatchObject({ ok: false, fields: { link: "expired" } });
+    expect(mocks.admin.rpc).not.toHaveBeenCalled();
+    expect(mocks.admin.updateUserById).not.toHaveBeenCalled();
   });
 
   it("shows the expired screen for a used or expired link", async () => {
@@ -275,10 +290,10 @@ describe("changeTemporaryPassword", () => {
     mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
     const order: string[] = [];
     mocks.admin.updateUserById.mockImplementation(async () => (order.push("set"), { error: null }));
-    mocks.admin.rpc.mockImplementation(async () => (order.push("clear"), { error: null }));
+    mocks.admin.rpc.mockImplementation(async (name: string) => (order.push(name), { error: null }));
     mocks.authClient.signInWithPassword.mockImplementation(async () => (order.push("signin"), { error: null }));
     expect(await redirectOf(changeTemporaryPassword(null, change()))).toBe("/");
-    expect(order).toEqual(["set", "clear", "signin"]);
+    expect(order).toEqual(["approve_password_change", "set", "clear_must_change_password", "signin"]);
     expect(mocks.stateless.signInWithPassword).toHaveBeenCalledWith({
       email: "riya@example.com",
       password: "temp-password-1",
@@ -288,7 +303,9 @@ describe("changeTemporaryPassword", () => {
   it("fails without signing in again when the flag cannot be cleared", async () => {
     mocks.getAccount.mockResolvedValue(account({ must_change_password: true }));
     mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
-    mocks.admin.rpc.mockResolvedValue({ error: { code: "XX000", message: "boom" } });
+    mocks.admin.rpc.mockImplementation(async (name: string) => ({
+      error: name === "clear_must_change_password" ? { code: "XX000", message: "boom" } : null,
+    }));
     const result = await changeTemporaryPassword(null, change());
     expect(result).toEqual({ ok: false, message: t("common.error_generic") });
     expect(mocks.authClient.signInWithPassword).not.toHaveBeenCalled();
@@ -314,7 +331,23 @@ describe("changeProfilePassword", () => {
       formOf({ current: "old-password-1", password: "brand-new-password", repeat: "brand-new-password" }),
     );
     expect(result).toEqual({ ok: true, data: undefined });
-    expect(mocks.admin.updateUserById).toHaveBeenCalledWith("u1", { password: "brand-new-password" });
-    expect(mocks.admin.rpc).not.toHaveBeenCalled();
+    expect(mocks.admin.updateUserById).toHaveBeenCalledWith("u1", { password: "brand-new-password", email_confirm: true });
+    expect(mocks.admin.rpc.mock.calls).toEqual([["approve_password_change", { p_user_id: "u1" }]]);
+  });
+
+  it("signs the person in again with the old password when the new one is refused", async () => {
+    mocks.requireRole.mockResolvedValue(account());
+    mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
+    mocks.authClient.signInWithPassword.mockResolvedValue({ error: null });
+    mocks.admin.updateUserById.mockResolvedValue({ error: { code: "weak_password", status: 422 } });
+    const result = await changeProfilePassword(
+      null,
+      formOf({ current: "old-password-1", password: "brand-new-password", repeat: "brand-new-password" }),
+    );
+    expect(result).toMatchObject({ ok: false, fields: { password: expect.any(String) } });
+    expect(mocks.authClient.signInWithPassword).toHaveBeenCalledWith({
+      email: "riya@example.com",
+      password: "old-password-1",
+    });
   });
 });

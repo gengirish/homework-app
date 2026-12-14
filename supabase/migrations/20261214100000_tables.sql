@@ -183,8 +183,8 @@ create table public.homework (
   instructions text check (char_length(instructions) <= 5000),
   pdf_path text unique,
   pdf_size integer check (pdf_size > 0),
-  deadline timestamptz,
-  max_marks numeric(5, 2) check (max_marks > 0),
+  deadline timestamptz check (isfinite(deadline)),
+  max_marks numeric(5, 2) check (max_marks > 0 and max_marks < 1000),
   status public.homework_status not null default 'draft',
   published_at timestamptz,
   created_at timestamptz not null default now(),
@@ -270,7 +270,7 @@ create table public.evaluations (
   marks numeric(5, 2) check (marks >= 0),
   grade text check (char_length(grade) between 1 and 10),
   feedback text check (char_length(feedback) <= 5000),
-  revised_deadline timestamptz,
+  revised_deadline timestamptz check (isfinite(revised_deadline)),
   published_at timestamptz,
   corrected_at timestamptz,
   created_at timestamptz not null default now(),
@@ -432,6 +432,11 @@ create table private.approved_email_changes (
   expires_at timestamptz not null default now() + interval '5 minutes'
 );
 create index approved_email_changes_by_idx on private.approved_email_changes (approved_by);
+-- The same for passwords: only the server may change one (K5).
+create table private.approved_password_changes (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  expires_at timestamptz not null default now() + interval '1 minute'
+);
 
 -- Row-level security on every table, with no policy yet: nothing is readable.
 alter table public.profiles enable row level security;
@@ -458,3 +463,4 @@ alter table public.audit_log enable row level security;
 alter table public.settings enable row level security;
 alter table private.rate_events enable row level security;
 alter table private.approved_email_changes enable row level security;
+alter table private.approved_password_changes enable row level security;

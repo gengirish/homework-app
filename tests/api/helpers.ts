@@ -43,6 +43,14 @@ export async function signIn(person: { email: string }, withPassword = password)
   return { client, token: data.session.access_token };
 }
 
+/** Sets a password the way the app's server does: approved first, which ends every session. */
+export async function setPassword(userId: string, newPassword: string) {
+  const approved = await server.rpc("approve_password_change", { p_user_id: userId });
+  if (approved.error) throw approved.error;
+  const { error } = await server.auth.admin.updateUserById(userId, { password: newPassword });
+  if (error) throw error;
+}
+
 /** A plain call to Supabase Auth with a user's token, as an attacker would make it. */
 export async function authCall(method: string, path: string, body?: unknown, token = publishableKey) {
   const response = await fetch(`${url}/auth/v1/${path}`, {
