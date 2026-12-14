@@ -745,6 +745,8 @@ Granted: Supabase's own grants on `storage.objects`. Direct access is refused as
 | M-function-29 | `report_activity(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
 | M-function-49 | `save_homework(subject, title, targets, homework, instructions, deadline, max_marks)` | no | yes: the caller is the author, or there is no id yet; and `teaches_subject(subject)` | no | no | no | no | no |
 | M-function-50 | `count_homework_audience(homework)` | no | yes: the caller is the author and it is a draft | no | no | no | no | no |
+| M-function-51 | `my_students()` | no | yes | yes: their own students | no | no | no | no |
+| M-function-52 | `my_homework_counts()` | no | yes | yes: their own homework | no | no | no | no |
 
 What each one does, and the errors an allowed caller can get:
 
@@ -781,6 +783,8 @@ What each one does, and the errors an allowed caller can get:
 | M-function-29 `report_activity` | Last sign-in and counts, per user. No phone, email or address column. The CSV export uses the same function | none |
 | M-function-49 `save_homework` | In one transaction: creates a draft, or changes the caller's own, and replaces **all** its targets, including one that names a student the caller can no longer see. Each target must pass `may_target`. Returns the id. A teacher without an id who teaches the subject gets a new draft of their own | `already_published`, `target_not_assigned` (the same for someone else's student and a made-up id; nothing is saved) |
 | M-function-50 `count_homework_audience` | Returns how many students `publish_homework` would reach now, from the same list. Only the number | none |
+| M-function-51 `my_students` | Returns a student id and a subject id for each student and subject the caller teaches now (`teaches`). No name or contact detail | none |
+| M-function-52 `my_homework_counts` | For each homework the caller wrote or is now responsible for: how many students, handed in, waiting for marking and late, and whether a deadline is still ahead. Counts only the caller's own students now, and never says that a draft answer exists | none |
 
 ### Server-only functions
 

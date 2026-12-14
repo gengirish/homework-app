@@ -1187,6 +1187,24 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: string[]
       }
+      my_homework_counts: {
+        Args: never
+        Returns: {
+          handed_in: number
+          homework_id: string
+          is_open: boolean
+          late: number
+          recipients: number
+          waiting: number
+        }[]
+      }
+      my_students: {
+        Args: never
+        Returns: {
+          student_id: string
+          subject_id: string
+        }[]
+      }
       needs_teacher: {
         Args: never
         Returns: {

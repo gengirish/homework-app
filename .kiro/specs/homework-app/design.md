@@ -601,6 +601,10 @@ Every function in `public` has a fixed empty `search_path`, can't be run by sign
 
 For the page that asks for confirmation before publishing. Author only, drafts only. It counts the same list that `publish_homework` uses. Errors: `not_found`.
 
+**`my_students()` → student and subject ids; `my_homework_counts()` → counts per homework**
+
+Reads for the teacher's screens. The first says who the caller teaches, subject by subject, which a teacher can't work out alone: a direct assignment to a colleague wins over the class (C2), and colleagues' assignments are hidden. The second gives "18 of 32 handed in" for the list. It is counted in the database because the API returns at most 1,000 rows. Teachers only. Errors: `not_found`.
+
 **`publish_homework(p_homework_id uuid)` → number of recipients**
 
 | | |
