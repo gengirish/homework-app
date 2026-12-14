@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
+
+import { checkStoredFile } from "@/features/files/check";
 
 import { anonymous, maths, people, server, signIn } from "./helpers";
+
+vi.mock("server-only", () => ({}));
 
 /*
  * The homework loop against the real Storage, Auth and API: what the app relies on, and can't be
@@ -29,7 +33,7 @@ async function must<T>(result: PromiseLike<{ data: T; error: { code?: string; me
 }
 
 /** Uploads as the browser does: the database picks the path, the server signs, the browser sends. */
-async function upload(who: SupabaseClient, kind: string, parent: string, file: Blob) {
+async function upload(who: SupabaseClient, kind: string, parent: string, file: Blob, cacheControl = "0") {
   const [place] = await must(
     who.rpc("prepare_upload", { p_kind: kind, p_parent_id: parent, p_mime: file.type, p_size: file.size }),
   );
@@ -37,7 +41,7 @@ async function upload(who: SupabaseClient, kind: string, parent: string, file: B
   const send = () =>
     anonymous().storage.from(place.bucket).uploadToSignedUrl(place.path, ticket.token, file, {
       contentType: file.type,
-      cacheControl: "0",
+      cacheControl,
     });
   expect((await send()).error).toBeNull();
   const info = await must(server.storage.from(place.bucket).info(place.path));
@@ -134,4 +138,21 @@ test("a student who wasn't given a homework gets the same answer as for one that
     expect(await must(isha.from("homework").select("id").eq("id", id))).toEqual([]);
     expect((await isha.rpc("start_submission", { p_homework_id: id })).error?.message).toBe("not_found");
   }
+});
+
+test("the file check reads a real stored file, and refuses a disguised one and a long cache time", async () => {
+  const { id } = await must(anil.from("homework").insert({ subject_id: maths, title: "File check" }).select("id").single());
+  const rules = { allowed: ["application/pdf" as const], maxBytes: 1_000_000, pdfOnly: true };
+  const check = ({ bucket, path }: { bucket: string; path: string }) => checkStoredFile(server, { bucket, path, ...rules });
+
+  const good = await upload(anil, "homework_pdf", id, pdf());
+  expect(await check(good)).toEqual({ ok: true, objectId: good.info.id, mime: "application/pdf", size: pdf().size });
+
+  const program = new Blob([new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0])], { type: "application/pdf" });
+  expect(await check(await upload(anil, "homework_pdf", id, program))).toEqual({ ok: false, code: "file_type" });
+
+  // The link is the student's to use as they like, so they can ask for any cache time (C31).
+  expect(await check(await upload(anil, "homework_pdf", id, pdf(), "3600"))).toEqual({ ok: false, code: "cache_time" });
+
+  expect(await check({ bucket: good.bucket, path: `${id}/${crypto.randomUUID()}.pdf` })).toEqual({ ok: false, code: "file_missing" });
 });
