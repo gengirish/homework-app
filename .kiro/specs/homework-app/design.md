@@ -669,7 +669,7 @@ Every function in `public` has a fixed empty `search_path`, can't be run by sign
 |---|---|---|---|
 | `my_account()` | Anyone signed in, whatever their status or password flag | Returns only the caller's own role, names, status and `must_change_password`. It lets the app explain a suspended account or ask for a new password | – |
 | `admin_user_flags()` | Admin | Returns `must_change_password` and `email_deliverable` per user | – |
-| `set_user_status(user, status, reason)` | Admin | Changes another user's status. Audit. The server then also blocks the login in Auth and ends sessions, as a second layer | `not_allowed` (self, or the last admin for whom `may_act` is true). Locks the admin rows first, so two admins can't suspend each other at once |
+| `set_user_status(user, status, reason)` | Admin | Changes another user's status. Audit. The login is not banned in Auth, because Auth would then reveal it to anyone (F3 in `decisions.md`) | `not_allowed` (self, or the last admin for whom `may_act` is true). Locks the admin rows first, so two admins can't suspend each other at once |
 | `set_guardian_consent(student, given, method, language, opt_in)` | Admin | Records or withdraws consent with DB time. Withdrawing turns opt-in off | `phone_required` |
 | `move_student(student, to_section, roll_number, move_open)` | Admin | Ends the current class membership and starts the new one. A null section only ends it. Also used for first placement. With `move_open`, each open homework whose teacher no longer teaches the student goes to the teacher who now teaches that subject, if there is exactly one; otherwise it is left and counted. Direct assignments stay | `same_section`, `section_archived`, `roll_number_taken` |
 | `replace_teacher(assignment, to_teacher, move_open)` | Admin | Ends an assignment and creates the same one for the new teacher. With `move_open`, open homework the old teacher can no longer handle goes to the new one | `already_assigned`, `teacher_inactive` |
@@ -910,7 +910,7 @@ sequenceDiagram
 | 5 | Time from the database | `submitted_at = now()` in `submit_submission`. No time argument, and no write access to the column | The screen shows the time that came back |
 | 6 | Only admins hide or delete messages | No update or delete rights on `messages`. `hide_message` checks `is_admin` and writes the original to `audit_log` in the same step | `audit_log` is append-only. Erasure is the single, recorded exception (C14) |
 | 7 | Files never public | Private buckets, and no Storage policies for users. The file's row must be readable first | Links last 60 seconds and are never logged or cached by the app. Files have a cache time of 0, to be tested on the hosted project |
-| 8 | Suspension works at once | `is_active()` comes first in every policy and function, and reads the table, not the token. Triggers send no live events to someone who can't act | Login blocked and sessions ended in Auth. A link already issued lives up to 60 seconds |
+| 8 | Suspension works at once | `is_active()` comes first in every policy and function, and reads the table, not the token. Triggers send no live events to someone who can't act | No second layer in Auth (F3). A link already issued lives up to 60 seconds |
 
 ---
 

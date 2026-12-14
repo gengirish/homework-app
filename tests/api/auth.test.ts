@@ -1,0 +1,206 @@
+import { afterAll, describe, expect, test } from "vitest";
+
+import { anonymous, authCall, password, people, publishableKey, server, signIn, url } from "./helpers";
+
+const contactEmail = async (id: string) =>
+  (await server.from("student_contacts").select("email").eq("student_id", id).single()).data?.email;
+const approve = (id: string, email: string, actor: string = people.admin.id) =>
+  server.rpc("approve_email_change", { p_actor: actor, p_user_id: id, p_new_email: email });
+
+describe("accounts exist only when the school makes them", () => {
+  test("M-config-01/02 sign-up and anonymous sign-in are off", async () => {
+    expect((await authCall("POST", "signup", { email: "new@example.com", password })).status).toBe(422);
+    expect((await authCall("POST", "signup", {})).status).toBe(422);
+  });
+
+  test("R1.5 a login with no profile reaches nothing", async () => {
+    const email = `no-profile-${Date.now()}@example.com`;
+    const made = await server.auth.admin.createUser({ email, password, email_confirm: true });
+    expect(made.error).toBeNull();
+    const { client } = await signIn({ email });
+    expect((await client.from("profiles").select("id")).data).toEqual([]);
+    expect((await client.rpc("my_account")).data).toEqual([]);
+    expect((await client.rpc("get_upload_limits")).error?.message).toBe("not_found");
+    await server.auth.admin.deleteUser(made.data.user!.id);
+  });
+
+  test("M-refusal-01 a signed-out request is refused, and GraphQL isn't exposed", async () => {
+    expect((await anonymous().from("profiles").select("id")).error?.code).toBe("42501");
+    expect((await anonymous().rpc("my_account")).error?.code).toBe("42501");
+    const graphql = await fetch(`${url}/graphql/v1`, {
+      method: "POST",
+      headers: { apikey: publishableKey, "content-type": "application/json" },
+      body: JSON.stringify({ query: "{__schema{types{name}}}" }),
+    });
+    expect(graphql.ok).toBe(false);
+  });
+
+  test("M-leak-29 a role in user_metadata changes nothing", async () => {
+    const { token } = await signIn(people.kabir);
+    expect((await authCall("PUT", "user", { data: { role: "admin" } }, token)).status).toBe(200);
+    const { client } = await signIn(people.kabir);
+    const contacts = await client.from("student_contacts").select("student_id");
+    expect((contacts.data ?? []).filter((row) => row.student_id !== people.kabir.id)).toEqual([]);
+    expect((await client.from("audit_log").select("id")).data ?? []).toEqual([]);
+  });
+});
+
+describe("login emails and phones", () => {
+  const changed = "parent+riya-new@example.com";
+
+  afterAll(async () => {
+    await approve(people.riya.id, people.riya.email);
+    await server.auth.admin.updateUserById(people.riya.id, { email: people.riya.email, email_confirm: true });
+  });
+
+  test("M-email-01/08 a user can't change their own email or add a phone", async () => {
+    const { token } = await signIn(people.riya);
+    for (const body of [{ email: "free@example.com" }, { phone: "+919999999999" }]) {
+      const refused = await authCall("PUT", "user", body, token);
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+      expect(refused.text).toContain("email_change_refused");
+      expect(refused.text).not.toContain("example.com");
+    }
+    const { data } = await server.auth.admin.getUserById(people.riya.id);
+    expect(data.user?.email).toBe(people.riya.email);
+    expect(data.user?.new_email ?? "").toBe("");
+    expect(data.user?.phone ?? "").toBe("");
+    expect(await contactEmail(people.riya.id)).toBe(people.riya.email);
+  });
+
+  test("M-email-02/03 the server is refused without an approval for this person and address", async () => {
+    const update = () =>
+      server.auth.admin.updateUserById(people.riya.id, { email: changed, email_confirm: true });
+    expect((await update()).error).not.toBeNull();
+    await approve(people.kabir.id, changed);
+    expect((await update()).error).not.toBeNull();
+    await approve(people.riya.id, "other@example.com");
+    expect((await update()).error).not.toBeNull();
+  });
+
+  test("M-email-04/05 an approval works once, and the contact record follows", async () => {
+    expect((await approve(people.riya.id, changed)).error).toBeNull();
+    const first = await server.auth.admin.updateUserById(people.riya.id, {
+      email: changed,
+      email_confirm: true,
+    });
+    expect(first.error).toBeNull();
+    expect(await contactEmail(people.riya.id)).toBe(changed);
+    const second = await server.auth.admin.updateUserById(people.riya.id, {
+      email: people.riya.email,
+      email_confirm: true,
+    });
+    expect(second.error).not.toBeNull();
+  });
+
+  test("M-email-07 only an admin can approve, and only through the server", async () => {
+    const refused = await approve(people.riya.id, "x@example.com", people.anil.id);
+    expect(refused.error).not.toBeNull();
+    const { client } = await signIn(people.admin);
+    const direct = await client.rpc("approve_email_change", {
+      p_actor: people.admin.id,
+      p_user_id: people.riya.id,
+      p_new_email: "x@example.com",
+    });
+    expect(direct.error?.code).toBe("42501");
+  });
+});
+
+describe("access ends at once", () => {
+  test("M-suspended-12 an old token is useless after signing out", async () => {
+    const { client, token } = await signIn(people.anil);
+    expect((await client.from("profiles").select("id")).data?.length).toBeGreaterThan(1);
+    expect((await authCall("POST", "logout", {}, token)).status).toBe(204);
+    const old = (path: string, init?: RequestInit) =>
+      fetch(`${url}/rest/v1/${path}`, {
+        ...init,
+        headers: {
+          apikey: publishableKey,
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+      }).then((response) => response.json());
+    expect(await old("profiles?select=id")).toEqual([]);
+    expect((await old("rpc/get_upload_limits", { method: "POST", body: "{}" })).message).toBe("not_found");
+  });
+
+  test("R2.8 suspending blocks the very next request with the same token, and can be undone", async () => {
+    const admin = await signIn(people.admin);
+    const kabir = await signIn(people.kabir);
+    const names = async () => (await kabir.client.from("profiles").select("id")).data?.length;
+    const before = await names();
+    expect(before).toBeGreaterThan(1);
+    const set = (status: string) =>
+      admin.client.rpc("set_user_status", { p_user_id: people.kabir.id, p_status: status });
+    expect((await set("suspended")).error).toBeNull();
+    expect(await names()).toBe(0);
+    expect((await set("active")).error).toBeNull();
+    const again = await signIn(people.kabir);
+    expect((await again.client.from("profiles").select("id")).data?.length).toBe(before);
+  });
+
+  test("M-temp-password-01/05 a temporary password gives nothing, even after a direct change", async () => {
+    const { client, token } = await signIn(people.tara);
+    expect((await client.from("profiles").select("id")).data).toEqual([]);
+    expect((await client.rpc("my_account")).data).toMatchObject([{ must_change_password: true }]);
+    expect((await authCall("PUT", "user", { password: "another-local-1" }, token)).status).toBe(200);
+    expect((await client.from("profiles").select("id")).data).toEqual([]);
+    await server.auth.admin.updateUserById(people.tara.id, { password });
+  });
+});
+
+describe("passwords and invites", () => {
+  test("R2.17 a password set by the server ends every session", async () => {
+    const { client } = await signIn(people.isha);
+    expect((await client.from("profiles").select("id")).data?.length).toBeGreaterThan(0);
+    const set = await server.auth.admin.updateUserById(people.isha.id, { password: "another-local-2" });
+    expect(set.error).toBeNull();
+    expect((await client.from("profiles").select("id")).data).toEqual([]);
+    await server.auth.admin.updateUserById(people.isha.id, { password });
+  });
+
+  test("R2.4 a resent invite cancels the earlier link", async () => {
+    const email = `invited-${Date.now()}@example.com`;
+    const first = await server.auth.admin.generateLink({ type: "invite", email });
+    expect((await server.auth.admin.inviteUserByEmail(email)).error).toBeNull();
+    const opened = await authCall("POST", "verify", {
+      type: "invite",
+      token_hash: first.data.properties!.hashed_token,
+    });
+    expect(opened.status).toBe(403);
+    await server.auth.admin.deleteUser(first.data.user!.id);
+  });
+});
+
+describe("contact details", () => {
+  test("M-leak-01/02/03 joins and filters give a teacher nothing", async () => {
+    const { client } = await signIn(people.anil);
+    expect((await client.from("student_contacts").select("*")).data ?? []).toEqual([]);
+    const joined = await client
+      .from("profiles")
+      .select("id, student_contacts!student_contacts_student_id_fkey(*)");
+    for (const row of (joined.data ?? []) as { student_contacts: unknown }[]) {
+      expect([null, undefined, []]).toContainEqual(row.student_contacts);
+    }
+    const guess = (pattern: string) =>
+      client
+        .from("profiles")
+        .select("id, student_contacts!student_contacts_student_id_fkey!inner(student_id)")
+        .like("student_contacts.guardian_phone", pattern);
+    expect((await guess("+91%")).data).toEqual((await guess("+99%")).data);
+  });
+
+  test("M-leak-16/18 no role can list, sign or add files directly", async () => {
+    for (const person of [people.admin, people.anil, people.riya]) {
+      const { client } = await signIn(person);
+      for (const bucket of ["homework-pdfs", "submission-files", "chat-attachments"]) {
+        expect((await client.storage.from(bucket).list()).data ?? []).toEqual([]);
+        expect((await client.storage.from(bucket).createSignedUrl("a/b.pdf", 60)).error).not.toBeNull();
+        const upload = await client.storage
+          .from(bucket)
+          .upload("a/b.pdf", new Blob(["%PDF-"], { type: "application/pdf" }));
+        expect(upload.error).not.toBeNull();
+      }
+    }
+  });
+});

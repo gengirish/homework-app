@@ -180,6 +180,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.classes.reassign_confirm | Give {count} students' copies of {title} to {teacher}? {teacher} will be able to see and mark their work. |
 | admin.classes.reassign_success | {teacher} now has {count} students' work to mark. |
 | admin.classes.transfer_result_left | {moved} pieces of homework were moved. {left} are waiting for a teacher, and are in the Needs a teacher list. |
+| admin.classes.error_archived | That class, section or subject is archived. Choose another, or bring it back first. |
 
 ## 4. Admin: chat moderation (`admin.moderation`)
 
@@ -452,6 +453,7 @@ Every code raised by the database functions that a person can meet, and the key 
 | photo_location | file checks | error.photo_location |
 | file_too_large | prepare_upload, file checks | error.file_too_large (or student.homework.file_error_too_large) |
 | rate_limited | prepare_upload, chat | error.rate_limited |
+| archived | adding an assignment to an archived class, section or subject | admin.classes.error_archived |
 | in_use | archiving a class, section or subject | admin.classes.error_in_use |
 | email_change_refused | changing a login email | admin.users.email_change_refused |
 | bad_action | log_admin_event | not shown to people; use common.error_generic if it ever appears |

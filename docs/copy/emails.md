@@ -16,7 +16,7 @@ Sender name: Example School homework. Sender address: noreply@example.com.
 ## 1. Invite
 
 Key: `email.invite`
-Sent when: an admin creates an account and chooses "send invite". The link works once and expires after 24 hours. (The 24 hours is an assumption; the real limit is a Supabase setting.)
+Sent when: an admin creates an account and chooses "send invite". The link works once and expires after 24 hours. (Set in `supabase/config.toml`.)
 
 Subject: Your homework account is ready
 
@@ -74,7 +74,7 @@ Example: first_name Aarav, set_at Mon 14 Dec, 8:00 pm, app_url https://app.examp
 ## 3. Password reset
 
 Key: `email.password_reset`
-Sent when: someone asks for a reset on the sign-in page, and an account matches. If no account matches, no email is sent, and the screen says the same thing either way (`auth.reset.sent`). The link works once and expires after 1 hour. (The 1 hour is an assumption; the real limit is a Supabase setting.)
+Sent when: someone asks for a reset on the sign-in page, and an account matches. If no account matches, no email is sent, and the screen says the same thing either way (`auth.reset.sent`). The link works once and expires after 24 hours, like the invite, because Supabase has one setting for both.
 
 Subject: Reset your homework password
 
@@ -87,7 +87,7 @@ Someone asked to reset the password for your homework account. If it was you, op
 
 {reset_link}
 
-The link works once and stops working after 1 hour.
+The link works once and stops working after 24 hours.
 
 If it was not you, ignore this email. Your password has not changed.
 

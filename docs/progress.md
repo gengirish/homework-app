@@ -2,8 +2,8 @@
 
 | Phase | Gate | State | Date |
 |---|---|---|---|
-| 0. Specs | 0: owner approves scope, wireframes and RLS matrix | **Built, waiting for the owner's approval** | 13 Dec 2026 |
-| 1. Foundation | 1 | Not started | – |
+| 0. Specs | 0: owner approves scope, wireframes and RLS matrix | Done. Approved by the owner | 14 Dec 2026 |
+| 1. Foundation | 1 | **In progress** | Started 14 Dec 2026 |
 
 ## Phase 0
 
@@ -15,11 +15,27 @@
 | 0.4 Wireframes | 12 screens. Every state checked in Chromium: no sideways scrolling at 375, 768, 1024 and 1280 px; no small buttons or text under 14 px at 375 px |
 | 0.5 Copy | 324 texts, WhatsApp templates, emails, interview guide. Hindi needs a native speaker; consent wording needs a lawyer |
 
-## To prove in phase 1 (task 1.1)
+## Phase 1
 
-- A trigger on `auth.users` can block email and phone changes made outside the server (C33, C46).
-- What Supabase answers when an address is already taken (C33).
-- `has_live_session()` can read `auth.sessions`, and how much it costs per query (C44).
+| Task | State |
+|---|---|
+| 1.1 Schema, RLS, functions | Built. `supabase db reset` runs clean and `supabase db lint` finds nothing. The database side of 2.1 and 3.1 (publish, submit, evaluate, return, chat, files) is built too |
+| 1.2 Seed | Built |
+| 1.3 Shared app code | Built |
+| 1.9 Project skill | Built |
+| 1.4-1.7, then 1.8 and 1.10 | Not started |
+
+**Not built yet, on purpose:** the five `report_…` functions and `erase_content` (4.1), `claim_alert`, `record_alert_result`, `apply_alert_status`, `stuck_alerts` (phase 3), `create_deadline_reminders` (2.6).
+
+**Proven against the real local Auth, Storage and Realtime** (`pnpm test:api`):
+
+- The trigger on `auth.users` blocks email and phone changes, and an admin's approval works once (C33, C46).
+- A token stops working as soon as its session ends (C44), and a suspended user's very next request gets nothing.
+- Live chat reaches only the pair, and holds no text. Someone suspended while connected hears nothing.
+- No signed-in user can list, sign or upload a file directly.
+- What Auth gives away about existing accounts: see "Accepted risks" in `decisions.md`.
+
+**Still to measure:** what `has_live_session()` costs per query with 500 students (5.x, load test).
 
 ## To prove on the hosted project (gates 2 and 4)
 

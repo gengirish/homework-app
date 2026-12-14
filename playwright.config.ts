@@ -16,7 +16,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `pnpm start --port ${port}`,
-    url: baseURL,
+    url: `${baseURL}/favicon.ico`,
     reuseExistingServer: false,
   },
 });
