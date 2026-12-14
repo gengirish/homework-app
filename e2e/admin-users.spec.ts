@@ -30,6 +30,8 @@ test("an invited student sets a password and signs in", async ({ page, browser }
   await theirs.getByLabel("New password", { exact: true }).fill("a-brand-new-password");
   await theirs.getByLabel("Type it again").fill("a-brand-new-password");
   await theirs.locator("main form").getByRole("button").last().click();
+  await expect(theirs).toHaveURL(/\/login\?password-saved=1$/);
+  await signIn(theirs, student.email, "a-brand-new-password");
   await expect(theirs).toHaveURL(/\/student$/);
   await theirs.context().close();
 });
@@ -66,7 +68,7 @@ test("pausing signs the person out at once, and turning back on lets them in", a
   const person = await makePerson("teacher");
   const theirs = await (await browser.newContext()).newPage();
   await signIn(theirs, person.email);
-  await expect(theirs).toHaveURL(/\/teacher$/);
+  await expect(theirs).toHaveURL(/\/teacher\/homework$/);
 
   await asAdmin(page);
   await page.goto(`/admin/users/${person.id}/pause`);
@@ -75,12 +77,12 @@ test("pausing signs the person out at once, and turning back on lets them in", a
   await expect(page.getByText(`The account for ${person.name} is paused.`)).toBeVisible();
 
   await theirs.reload();
-  await expect(theirs).toHaveURL(/\/login/);
+  await expect(theirs).toHaveURL(/\/account-paused$/);
 
   await page.getByRole("button", { name: `Turn back on ${person.name}` }).click();
   await expect(page.getByText("Paused", { exact: true })).toBeHidden();
   await signIn(theirs, person.email);
-  await expect(theirs).toHaveURL(/\/teacher$/);
+  await expect(theirs).toHaveURL(/\/teacher\/homework$/);
   await theirs.context().close();
 });
 
@@ -146,7 +148,10 @@ test("an admin can't pause or reset their own account, and the pages fit a phone
   await page.goto(`/admin/users/${person.id}`);
   await expect(page.getByRole("heading", { name: person.name })).toBeVisible();
   await expect(page.getByRole("link", { name: "Pause account" })).toHaveCount(0);
-  expect((await page.goto(`/admin/users/${person.id}/password`))?.status()).toBe(404);
+  // The page has begun to stream by then, so the status is 200. What counts is that there is no form.
+  await page.goto(`/admin/users/${person.id}/password`);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set a temporary password" })).toHaveCount(0);
 
   await page.setViewportSize({ width: 375, height: 740 });
   for (const path of ["/admin/users", "/admin/users/new", `/admin/users/${person.id}`, "/admin/classes"]) {

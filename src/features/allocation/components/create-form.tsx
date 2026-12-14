@@ -16,12 +16,6 @@ const labels = {
   subject: { name: "Subject name", hint: "For example Maths", submit: "Add subject" },
 } as const;
 
-/** The year the school year starts in now, written as 2026-27. India's school year begins in April. */
-export function defaultAcademicYear(now = new Date()) {
-  const start = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
-
 /** Adds a class, a section of one class, or a subject. A name that is taken shows on the name box. */
 export function CreateForm({ kind, classId, year }: { kind: keyof typeof actions; classId?: string; year?: string }) {
   const [state, action] = useActionState(actions[kind], null);

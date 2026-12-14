@@ -17,7 +17,7 @@ const next = "a-brand-new-password";
 test("each role lands in its own area and is kept out of the others (R1.1, R1.12)", async ({ browser }) => {
   for (const [email, home, other] of [
     ["admin@example.com", "/admin/users", "/teacher"],
-    ["anil@example.com", "/teacher", "/student"],
+    ["anil@example.com", "/teacher/homework", "/student"],
     ["parent+riya@example.com", "/student", "/admin/users"],
   ]) {
     const page = await (await browser.newContext()).newPage();
@@ -53,7 +53,7 @@ test("after signing in, only a path on this site is opened", async ({ page }) =>
 test("signing out ends the session, also for the old cookies (R1.10)", async ({ page, context }) => {
   const person = await makePerson("teacher");
   await signIn(page, person.email);
-  await expect(page).toHaveURL(/\/teacher$/);
+  await expect(page).toHaveURL(/\/teacher\/homework$/);
   const old = await context.cookies();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("You have signed out.")).toBeVisible();
@@ -140,7 +140,7 @@ test("a reset link works once, and opening it isn't enough to use it (R1.6, R1.7
   await choose(next, next);
   await expect(page.getByText("This link has stopped working", { exact: true })).toBeVisible();
   await signIn(page, person.email, next);
-  await expect(page).toHaveURL(/\/teacher$/);
+  await expect(page).toHaveURL(/\/teacher\/homework$/);
 });
 
 test("an invite opened where someone else is signed in changes only the invited person", async ({ page }) => {
@@ -164,7 +164,7 @@ test("an invite opened where someone else is signed in changes only the invited 
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).toHaveURL(/\/login\?password-saved=1$/);
   await signIn(page, email, next);
-  await expect(page).toHaveURL(/\/teacher$/);
+  await expect(page).toHaveURL(/\/teacher\/homework$/);
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, other.email);
   await expect(page).toHaveURL(/\/student$/);

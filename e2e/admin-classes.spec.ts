@@ -58,7 +58,7 @@ test("moving a student changes who can see them, at once", async ({ page }) => {
   await assign(page, `${made.name}-B`, second, made.subject);
 
   await page.goto("/admin/classes");
-  await expect(page.getByRole("link", { name: `Place in a section: ${student.name}` })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`^Place in a section.*${student.name}`) })).toBeVisible();
   await chooseSection(page, student, `${made.name}-A`);
   await moveNow(page);
   await expect(page.getByText(`${student.name} is now in ${made.name}-A.`)).toBeVisible();

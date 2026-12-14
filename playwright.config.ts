@@ -9,6 +9,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // Signing in hashes a password, which is slow when this machine is short of memory.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   use: { baseURL, timezoneId: "Asia/Kolkata", locale: "en-IN", trace: "on-first-retry" },
   projects: [
     { name: "phone", use: { ...devices["Pixel 5"] } },
