@@ -103,25 +103,27 @@ select t.xe('M-audit_log-09/AD: user.invite_sent with a target user and no detai
   $$select public.log_admin_event(p_action => 'user.invite_sent', p_target_user => t.id('s2'))$$,
   $$select count(*)::text from public.audit_log where action = 'user.invite_sent'$$, null, '1|1');
 select t.xe('M-audit_log-09/AD: report.exported with the allowed keys and no target is accepted', 'adm',
-  $$select public.log_admin_event(p_action => 'report.exported', p_details => jsonb_build_object('report', 'homework', 'from', '2026-01-01', 'to', '2026-03-31', 'class_id', t.id('class'), 'subject_id', t.id('math'), 'teacher_id', t.id('tA')))$$,
+  $$select public.log_admin_event(p_action => 'report.exported', p_details => jsonb_build_object('report', 'homework_status', 'from', '2026-01-01', 'to', '2026-03-31', 'class_id', t.id('class'), 'subject_id', t.id('math'), 'teacher_id', t.id('tA')))$$,
   $$select count(*)::text from public.audit_log where action = 'report.exported'$$, null, '1|1');
 select t.xe('M-audit_log-09/AD: report.exported with a subset of the keys is accepted', 'adm',
-  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"homework"}')$$,
+  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"homework_status"}')$$,
   $$select count(*)::text from public.audit_log where action = 'report.exported'$$, null, '1|1');
 select t.x('M-audit_log-09/AD: any other action gives bad_action', 'adm', $$select public.log_admin_event(p_action => 'user.deleted', p_target_user => t.id('s1'))$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: an action the system writes itself is refused too', 'adm', $$select public.log_admin_event(p_action => 'message.hidden', p_target_user => t.id('s1'))$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: an extra key in report.exported gives bad_action', 'adm',
-  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"homework","phone":"+918765400001"}')$$, 'E:P0001:bad_action');
+  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"homework_status","phone":"+918765400001"}')$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: so does a nested value', 'adm',
   $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":{"a":1}}')$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: so does a class_id that is not an id', 'adm',
-  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"class_id":"Maths 9A"}')$$, 'E:P0001:bad_action');
+  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"homework_status","class_id":"Maths 9A"}')$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: user.invite_sent with details gives bad_action', 'adm',
   $$select public.log_admin_event(p_action => 'user.invite_sent', p_target_user => t.id('s1'), p_details => '{"report":"x"}')$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: user.invite_sent without a target gives bad_action', 'adm',
   $$select public.log_admin_event(p_action => 'user.invite_sent')$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AD: report.exported with a target gives bad_action', 'adm',
-  $$select public.log_admin_event(p_action => 'report.exported', p_target_user => t.id('s1'), p_details => '{"report":"x"}')$$, 'E:P0001:bad_action');
+  $$select public.log_admin_event(p_action => 'report.exported', p_target_user => t.id('s1'), p_details => '{"report":"homework_status"}')$$, 'E:P0001:bad_action');
+select t.x('M-audit_log-09/AD: a report that does not exist gives bad_action', 'adm',
+  $$select public.log_admin_event(p_action => 'report.exported', p_details => '{"report":"x"}')$$, 'E:P0001:bad_action');
 select t.x('M-audit_log-09/AT: a teacher gets not_found whatever she asks', 'tA', $$select public.log_admin_event(p_action => 'user.deleted')$$, 'E:P0001:not_found');
 select t.x('M-audit_log-09/OT: another teacher the same', 'tB', $$select public.log_admin_event(p_action => 'user.deleted')$$, 'E:P0001:not_found');
 select t.x('M-audit_log-09/OS: a student the same', 's1', $$select public.log_admin_event(p_action => 'user.deleted')$$, 'E:P0001:not_found');

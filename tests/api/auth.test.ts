@@ -93,6 +93,56 @@ describe("login emails and phones", () => {
     expect(second.error).not.toBeNull();
   });
 
+  /** A student whose link went to the wrong address, and the admin's correction of that address. */
+  async function wrongAddress(type: "invite" | "recovery") {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const [old, right] = [`parent+old-${tag}@example.com`, `parent+right-${tag}@example.com`];
+    if (type === "recovery") {
+      expect((await server.auth.admin.createUser({ email: old, password, email_confirm: true })).error).toBeNull();
+    }
+    const link = await server.auth.admin.generateLink({ type, email: old });
+    expect(link.error).toBeNull();
+    const userId = link.data.user!.id;
+    const made = await server.rpc("create_user_records", {
+      p_actor: people.admin.id,
+      p_user_id: userId,
+      p_role: "student",
+      p_full_name: `Meera ${tag}`,
+      p_first_name: "Meera",
+    });
+    expect(made.error).toBeNull();
+    const client = anonymous();
+    return {
+      client,
+      userId,
+      open: async () =>
+        (await client.auth.verifyOtp({ type, token_hash: link.data.properties!.hashed_token })).data.session,
+      correct: async () => {
+        expect((await approve(userId, right)).error).toBeNull();
+        const changed = await server.auth.admin.updateUserById(userId, { email: right, email_confirm: true });
+        expect(changed.error).toBeNull();
+      },
+    };
+  }
+
+  test.each(["invite", "recovery"] as const)("M-email-09 an %s link to the old address stops working", async (type) => {
+    const unchanged = await wrongAddress(type);
+    expect(await unchanged.open()).not.toBeNull();
+    const corrected = await wrongAddress(type);
+    await corrected.correct();
+    expect(await corrected.open()).toBeNull();
+  });
+
+  test("M-email-10 whoever was already signed in is signed out when the email changes", async () => {
+    const stranger = await wrongAddress("invite");
+    expect(await stranger.open()).not.toBeNull();
+    const seen = async () => (await stranger.client.from("profiles").select("id")).data?.length;
+    expect(await seen()).toBe(1);
+    await stranger.correct();
+    expect(await seen()).toBe(0);
+    expect((await stranger.client.auth.refreshSession()).error).not.toBeNull();
+  });
+
   test("M-email-07 only an admin can approve, and only through the server", async () => {
     const refused = await approve(people.riya.id, "x@example.com", people.anil.id);
     expect(refused.error).not.toBeNull();

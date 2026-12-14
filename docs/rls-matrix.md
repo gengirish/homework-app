@@ -406,7 +406,7 @@ Here, "assigned teacher" is the responsible teacher, who must still teach the st
 Granted to `authenticated`: select.
 
 - **M-evaluations-05** Nobody can write any column directly. The functions set `teacher_id` to the caller and `published_at` from the database clock.
-- **M-evaluations-06** `marks` must be between 0 and the homework's `max_marks`, and `grade` at most 10 characters (D3).
+- **M-evaluations-06** `marks` must be between 0 and the homework's `max_marks`, and `grade` at most 10 characters (D3). The table checks the lower limit and the grade. `save_evaluation` and `publish_evaluation` check the upper limit, because it is on the homework, and they are the only way to write marks.
 - **M-evaluations-07** After publishing, only `publish_evaluation` can change `marks`, `grade` and `feedback`. It keeps `published_at`, writes the old values to `audit_log` and sends no second notification (C11). After a return, nothing can be changed.
 - **M-evaluations-08** A correction that changes a value sets `corrected_at` from the database clock, and the student can read it. The same values again change nothing, not even `corrected_at`.
 
@@ -528,7 +528,7 @@ Granted to `authenticated`: select.
 - **M-audit_log-06** No role has UPDATE, DELETE or TRUNCATE, `service_role` included, so the answer is `42501`. A trigger refuses them as well. The only exception is the redaction inside `erase_content`.
 - **M-audit_log-07** When a message is hidden, `before` holds the original text, attachment path, sender and time.
 - **M-audit_log-08** Contact changes are logged by field name, without values.
-- **M-audit_log-09** `log_admin_event` is the only way the app itself can add an entry. It accepts `user.invite_sent` (with a target user and no details) and `report.exported` (no target; only the keys `report`, `from`, `to`, `class_id`, `subject_id`, `teacher_id`). Anything else gives `bad_action`, and nothing is written (C34).
+- **M-audit_log-09** `log_admin_event` is the only way the app itself can add an entry. It accepts `user.invite_sent` (with a target user and no details) and `report.exported` (no target; `report` must be `homework_status`, `late`, `performance`, `teacher_evaluation` or `activity`; only the keys `report`, `from`, `to`, `class_id`, `subject_id`, `teacher_id`). Anything else gives `bad_action`, and nothing is written (C34).
 - **M-audit_log-10** The entry for a changed login email names the admin who approved it and holds no address.
 
 ### settings
@@ -632,7 +632,7 @@ The three buckets share one table, `storage.objects`. No user token can touch it
 - **M-storage-01** `storage.objects` has no policy for `authenticated` or `anon`. Selecting gives zero rows, inserting gives `42501`, updating gives zero rows, for every role, admins included, in all three buckets.
 - **M-storage-02** So these Storage calls all fail with a user token: list, download, info, create a signed link, create a signed upload link, upload, replace, move, copy and remove.
 - **M-storage-03** **Download link:** the server first selects the file's row (`homework`, `submission_files` or `messages`) as the user. No row, no link. The link lasts 60 seconds.
-- **M-storage-04** **Upload link:** the server signs only the path that `prepare_upload` has just returned for that user, with overwriting off. Supabase fixes its life at 2 hours.
+- **M-storage-04** **Upload link:** the server signs only the path that `prepare_upload` has just returned for that user, with overwriting off. Its kinds are `homework_pdf`, `submission_file` and `chat_attachment`. Supabase fixes its life at 2 hours.
 - **M-storage-06** The server takes the user's id from the verified session, never from the request body.
 - **M-storage-07** `storage.buckets`: select, insert, update and delete are "no" for every role. All three buckets are private, with a size limit of 20 MB and their own allowed types.
 - **M-storage-08** **File check.** After an upload, the server reads the object's id first, then its details and content. It refuses the file at the first problem, in this order: size over the limit (`file_too_large`); a cache time that isn't `no-cache`, `no-store` or one `max-age` of 60 or less (`cache_time`); first bytes that aren't an allowed type, or don't match the stored type (`file_type`); a JPG or PNG with a location in its EXIF or XMP data, or with extra data after the end of the image (`photo_location`), or whose data can't be read (`file_type`).
@@ -1091,6 +1091,8 @@ Task 1.1 must first prove that the trigger can be created and fires for both kin
 | M-email-06 | Supabase Auth | Clears a pending change, changes a password, or creates a user | Not affected | DB |
 | M-email-07 | An actor who isn't an admin, or can't act | `approve_email_change` | `not_found`, and no row is written | DB |
 | M-email-08 | Any signed-in user | Asks Supabase Auth to add or change a `phone` on their own login | Refused. `phone` and `phone_change` stay empty | DB and API |
+| M-email-09 | Anyone with an invite or reset link sent to the old address | Opens it after the email has changed | Refused | API |
+| M-email-10 | Anyone signed in to the account when its email changes | Makes their next request, or refreshes the session | Gets nothing. Every session of that account has ended | API |
 
 ## 8. Leak checks
 
@@ -1147,9 +1149,9 @@ If one of these is wrong, rules above fail even though every policy is right.
 |---|---|---|
 | M-config-01 | Sign-ups (Supabase Auth) | Off. Calling sign-up directly gives an error and creates nothing |
 | M-config-02 | Anonymous, social, phone and one-time-code sign-in | Off |
-| M-config-03 | Default privileges in `public` | Revoked for `anon` and `authenticated` on tables, sequences and functions, and `EXECUTE` revoked from `public` for the role that runs migrations. Older projects grant everything by default |
+| M-config-03 | Default privileges in `public` | For the role that runs migrations: revoked for `anon` and `authenticated` on tables, sequences and functions, and `EXECUTE` revoked from `public`. Supabase's own `supabase_admin` keeps wide defaults that we can't change, so every object in `public` and `private` must belong to the migration role. Older projects grant everything by default |
 | M-config-04 | Exposed API schemas | `public` only. Never `private`, `auth`, `storage` or `realtime` |
-| M-config-05 | Realtime "Allow public access" | Off, so that only private channels work |
+| M-config-05 | Realtime "Allow public access" | Off, so that only private channels work. Checked on the hosted project only |
 | M-config-06 | Realtime publication | No app table in it |
 | M-config-07 | Buckets | All three private, with size and type limits |
 | M-config-08 | Access token lifetime | As short as is practical. A second layer: `has_live_session()` already refuses a token whose session has ended |

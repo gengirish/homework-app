@@ -68,8 +68,11 @@ select t.x('M-evaluations-06/AD: (table owner) a grade of 11 characters breaks t
   $$update public.evaluations set grade = 'ABCDEFGHIJK' where id = t.id('ev_s2')$$, 'E:23514');
 select t.x('M-evaluations-06/AD: (table owner) negative marks break the check: 23514', 'su',
   $$update public.evaluations set marks = -1 where id = t.id('ev_s2')$$, 'E:23514');
-select t.x('M-evaluations-06/AD: (table owner) marks above the homework''s max_marks are refused (hw_pub max is 10)', 'su',
-  $$update public.evaluations set marks = 10.5 where id = t.id('ev_s1_v2')$$, 'E:P0001:marks_range');
+-- The maximum is on the homework, so the functions check it. They are the only way to write marks.
+select t.x('M-evaluations-06/AT: save_evaluation refuses marks above max_marks (hw_pub max is 10)', 'tA',
+  $$select public.save_evaluation(t.id('sub_s1_v2'), 10.5)$$, 'E:P0001:marks_range');
+select t.x('M-evaluations-06/AT: publish_evaluation refuses them too', 'tA',
+  $$select public.publish_evaluation(t.id('sub_s1_v2'), 10.5)$$, 'E:P0001:marks_range');
 select t.xe('M-evaluations-06/AD: (table owner) marks equal to max_marks are fine, a grade of 10 characters too', 'su',
   $$update public.evaluations set marks = 10, grade = 'ABCDEFGHIJ' where id = t.id('ev_s1_v2')$$,
   $$select marks::text || '/' || grade from public.evaluations where id = t.id('ev_s1_v2')$$, null, '1|10.00/ABCDEFGHIJ');

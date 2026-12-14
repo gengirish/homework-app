@@ -135,7 +135,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | admin.users.error_phone_required | Add the guardian's WhatsApp number before you record consent. |
 | admin.users.error_not_allowed | You cannot do that. You cannot pause or close your own account, or the last active admin. |
 | admin.users.email_change_title | Change login email |
-| admin.users.email_change_help | {name} will sign in with the new address from now on. The old address stops working at once. We do not send {name} a message, so please tell them yourself. Teachers never see this address. |
+| admin.users.email_change_help | {name} will sign in with the new address from now on. The old address stops working at once, and {name} is signed out everywhere. We do not send {name} a message, so please tell them yourself. Teachers never see this address. |
 | admin.users.email_change_confirm | Change the login email for {name}? They must use the new one the next time they sign in. |
 | admin.users.email_change_success | The login email for {name} is changed. Tell {name} to sign in with the new one. The change is recorded, without the address. |
 | admin.users.email_change_refused | We could not change this email. Nothing was changed. Try again. If it keeps happening, ask the person who looks after this app. |

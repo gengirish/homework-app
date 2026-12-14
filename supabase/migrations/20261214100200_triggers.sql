@@ -705,6 +705,8 @@ begin
 
   if new.email is distinct from old.email then
     delete from private.approved_email_changes where user_id = new.id;
+    -- The old address may have been a stranger's, who opened the invite. Whoever is signed in now is out.
+    delete from auth.sessions where user_id = new.id;
     update public.student_contacts set email = new.email where student_id = new.id;
     update public.profiles set email_deliverable = true where id = new.id;
     perform private.audit(
