@@ -94,10 +94,10 @@ async function teacherClient(email: string) {
 }
 
 /** Sets and publishes homework for one student the way the app will: draft, PDF, target, publish. */
-export async function setHomework(teacher: { id: string; email: string }, subjectId: string, studentId: string) {
+export async function setHomework(teacher: { id: string; email: string }, subjectId: string, studentId: string, dueInMs = 86_400_000) {
   const client = await teacherClient(teacher.email);
   const homework = { id: crypto.randomUUID(), title: `Fractions ${crypto.randomUUID().slice(0, 8)}` };
-  const deadline = new Date(Date.now() + 86_400_000).toISOString();
+  const deadline = new Date(Date.now() + dueInMs).toISOString();
   await client
     .from("homework")
     .insert({ ...homework, teacher_id: teacher.id, subject_id: subjectId, deadline, max_marks: 10 })
