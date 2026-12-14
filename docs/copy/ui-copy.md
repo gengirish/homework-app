@@ -83,6 +83,8 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | auth.reset.new_rules | Use at least 10 characters. A few words together make a good password. |
 | auth.password.rules | Use at least 10 characters. A few words together make a good password. |
 | auth.password.error_short | Your password needs at least 10 characters. |
+| auth.password.error_current | That is not your current password. Try again. |
+| auth.password.changed | Your password is changed. |
 | auth.reset.new_error_weak | That password is too easy to guess. Try a longer one. |
 | auth.reset.new_error_mismatch | The two passwords are not the same. Type them again. |
 | auth.reset.new_success | Your password is changed. Sign in with the new one. |
