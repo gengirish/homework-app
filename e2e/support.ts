@@ -83,3 +83,50 @@ export async function expectNoSidewaysScroll(page: Page) {
   );
   expect(extra).toBe(0);
 }
+
+async function teacherClient(email: string) {
+  const client = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return client;
+}
+
+/** Sets and publishes homework for one student the way the app will: draft, PDF, target, publish. */
+export async function setHomework(teacher: { id: string; email: string }, subjectId: string, studentId: string) {
+  const client = await teacherClient(teacher.email);
+  const homework = { id: crypto.randomUUID(), title: `Fractions ${crypto.randomUUID().slice(0, 8)}` };
+  const deadline = new Date(Date.now() + 86_400_000).toISOString();
+  await client
+    .from("homework")
+    .insert({ ...homework, teacher_id: teacher.id, subject_id: subjectId, deadline, max_marks: 10 })
+    .throwOnError();
+  await client.from("homework_targets").insert({ homework_id: homework.id, student_id: studentId }).throwOnError();
+
+  const pdf = new Blob(["%PDF-1.4\n%%EOF\n"], { type: "application/pdf" });
+  const { data: slots } = await client
+    .rpc("prepare_upload", { p_kind: "homework_pdf", p_parent_id: homework.id, p_mime: pdf.type, p_size: pdf.size })
+    .throwOnError();
+  const [slot] = slots as { bucket: string; path: string }[];
+  const uploaded = await server.storage.from(slot.bucket).upload(slot.path, pdf, { contentType: pdf.type });
+  if (uploaded.error) throw uploaded.error;
+  await server
+    .rpc("attach_homework_pdf", {
+      p_user_id: teacher.id,
+      p_homework_id: homework.id,
+      p_path: slot.path,
+      p_object_id: uploaded.data.id,
+      p_size: pdf.size,
+    })
+    .throwOnError();
+  await client.rpc("publish_homework", { p_homework_id: homework.id }).throwOnError();
+  return homework;
+}
+
+/** The students this teacher can read now, asked of the database itself and not of a screen. */
+export async function studentsSeenBy(teacher: { email: string }): Promise<string[]> {
+  const client = await teacherClient(teacher.email);
+  const { data } = await client.from("profiles").select("id").eq("role", "student").throwOnError();
+  return data.map((row) => row.id as string);
+}
