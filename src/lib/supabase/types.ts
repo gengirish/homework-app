@@ -1126,6 +1126,7 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: undefined
       }
+      create_deadline_reminders: { Args: never; Returns: number }
       create_user_records: {
         Args: {
           p_actor: string

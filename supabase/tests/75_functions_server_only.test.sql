@@ -2,7 +2,7 @@
 -- Written from the matrix only. Everybody with a user token (AD AT OT OS XS SU) and the signed-out role get 42501 from every one of
 -- these. The server (who = 'service', role service_role) runs them, and they check the rights of the person they act for.
 -- Not built yet, not tested: M-function-35 claim_alert, 36 record_alert_result, 37 apply_alert_status, 38 stuck_alerts,
--- 39 create_deadline_reminders.
+-- 39 create_deadline_reminders is in 84.
 -- Fixture reminders: hw_draft is tA's draft with no PDF linked, its object hw_draft/pdf_draft.pdf exists (500 bytes);
 -- sub_s1_d is s1's draft with two linked files (the PNG has no object until a test stores one); c_open is the chat of tA and s1.
 begin;

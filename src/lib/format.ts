@@ -9,6 +9,7 @@ const dateParts = new Intl.DateTimeFormat("en-GB", {
 const timeParts = new Intl.DateTimeFormat("en-US", {
   timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true,
 });
+const clock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: zone });
 
 type When = string | Date;
@@ -34,4 +35,9 @@ export function formatDateTime(when: When, now: Date = new Date()): string {
 /** The calendar day in India as "2026-12-14", for grouping and comparing days. */
 export function indiaDay(when: When): string {
   return dayKey.format(new Date(when));
+}
+
+/** The values for a date box and a time box, in India time: { date: "2026-12-14", time: "20:00" }. */
+export function indiaInputs(when: When): { date: string; time: string } {
+  return { date: indiaDay(when), time: clock.format(new Date(when)) };
 }
