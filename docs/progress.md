@@ -81,7 +81,9 @@
 
 **Texts to move:** some short texts on the homework screens are written in the code instead of `docs/copy/ui-copy.md`. Move them before the copy review.
 
-**Last full check, 14 Dec 2026, on `68abbbc`:** types, lint, 355 unit tests, 33 API tests, 3,990 database assertions, build, and 50 browser tests all pass.
+**Last full check, 14 Dec 2026, on `ab82343`** (all of Phase 2): types, lint, 496 unit tests, 34 API tests, 4,006 database assertions, build, and 60 browser tests at phone and desktop size all pass.
+
+**Next:** gate 2. Put the four migrations and the app online, then follow `docs/gate-2-phone-test.md`.
 
 **Proven against the real local Storage:** an upload link can't change a linked file, whichever way it is used; a disguised program and a long cache time are refused.
 
