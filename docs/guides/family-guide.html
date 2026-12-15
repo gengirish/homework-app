@@ -1,0 +1,354 @@
+<!doctype html>
+<!--
+  Family guide (task D.3, R14.15): install the app, sign in, allow notifications. Android and iPhone.
+  For parents and students. Coordinators send this with the app's link.
+
+  Wording comes from docs/copy/messaging.md (install.*, signin.*, notify.*) and its glossary.
+  Steps match what the push test showed on real phones on 15 Dec 2026 (locked-phone notifications
+  and a number on the icon, on Android and iPhone).
+
+  BEFORE SENDING TO FAMILIES:
+  - The app's name is not decided. "Class Chat" (the wireframes' working name) appears only on the
+    pictures of the home-screen icon and the notification prompt. Replace it everywhere it appears.
+  - Pictures are simple drawings, not screenshots. Swap in real screenshots once the app is built (C.3).
+  Invented names and +44 7700 900xxx numbers only (R14.19).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
+<meta name="robots" content="noindex">
+<title>Get the app on your phone</title>
+<style>
+  :root {
+    --ink: #1a2230; --muted: #4b5565; --bg: #f1f4f8; --surface: #fff; --line: #d3dae4;
+    --accent: #1d4ed8; --accent-dark: #1639a6; --accent-soft: #e8eefc;
+    --ok-bg: #e5f4ea; --ok-ink: #11592f; --ok-edge: #5fa97c;
+    --warn-bg: #fff3d6; --warn-ink: #6b4200; --warn-edge: #c58f2a;
+    --radius: 12px; --tap: 2.75rem;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.5; overflow-wrap: break-word; hyphens: auto; }
+  /* Outer spacing is fixed, so it does not double when the phone uses large text */
+  main { max-width: 32rem; margin: 0 auto; padding: 16px 12px 48px; }
+  h1 { font-size: 1.6rem; line-height: 1.25; margin: .5rem 0 .5rem; }
+  h2 { font-size: 1.3rem; line-height: 1.3; margin: 0 0 .25rem; scroll-margin-top: 1rem; }
+  p { margin: 0 0 .75rem; }
+  .muted { color: var(--muted); }
+  .small { font-size: .9375rem; }
+  .i { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.25em; flex: none; }
+
+  /* Which phone */
+  .choose { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin: 1rem 0 1.5rem; }
+  .choose a { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.5rem; padding: .75rem 1rem; border-radius: var(--radius); background: var(--accent); color: #fff; font-weight: 700; font-size: 1.1rem; text-decoration: none; text-align: center; }
+  .choose a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 1.25rem; }
+
+  /* Numbered steps, as in the wireframes */
+  .steps { counter-reset: s; list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .75rem; }
+  /* The text drops below its number when there is no room beside it (large text, narrow phone) */
+  .steps > li { min-width: 0; counter-increment: s; display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-start; }
+  .steps > li::before { content: counter(s); width: 2rem; height: 2rem; flex: none; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .steps > li > div { flex: 1 1 12em; min-width: 0; }
+  .steps strong { display: block; }
+
+  /* Pictures: small drawings of the phone screen. The step text says the same, so they are hidden from screen readers. */
+  .shot { margin: .5rem 0 0; padding: .6rem; background: #eef1f6; border: 1px solid var(--line); border-radius: 14px; font-size: .9375rem; }
+  .shot .scr { background: #fff; border: 1px solid #c7cfdb; border-radius: 10px; overflow: hidden; }
+  .tap { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; background: var(--accent-soft); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .45rem .6rem; background: #f6f7f9; border-bottom: 1px solid #e1e5ec; }
+  .bar.bottom { border-bottom: 0; border-top: 1px solid #e1e5ec; justify-content: space-around; }
+  .addr { flex: 1; min-width: 0; padding: .25rem .6rem; border-radius: 999px; background: #e6e9ef; color: var(--muted); overflow-wrap: anywhere; }
+  .btn-ico { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; }
+  .menu { list-style: none; margin: 0; padding: .25rem; }
+  .menu li { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; }
+  .menu li + li { border-top: 1px solid #eef0f4; }
+  .dialog { padding: .9rem; text-align: center; }
+  .dialog b { display: block; margin-bottom: .6rem; }
+  .dialog .pair { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
+  .dialog .pair span { padding: .35rem .9rem; border-radius: 8px; }
+  .shot .scr.home { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem; background: linear-gradient(160deg, #3b4d73, #6d85b8); }
+  .app { display: grid; justify-items: center; gap: .3rem; color: #fff; font-size: .875rem; text-align: center; }
+  .app .ico { position: relative; display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 14px; background: var(--accent); color: #fff; }
+  .app .ico .i { width: 1.75rem; height: 1.75rem; }
+  .app.other .ico { background: rgba(255,255,255,.35); }
+  .app .ico.tap { background: var(--accent); outline-color: #fff; }
+  .badge { position: absolute; top: -.45rem; right: -.45rem; min-width: 1.4rem; height: 1.4rem; padding: 0 .3rem; border-radius: 999px; background: #d92d20; color: #fff; font-size: .875rem; font-weight: 700; display: grid; place-items: center; }
+  .form { padding: .75rem; display: grid; gap: .5rem; }
+  .form label { display: block; font-weight: 600; font-size: .875rem; }
+  .form .in { display: block; padding: .35rem .6rem; border: 1px solid #7d8a9d; border-radius: 8px; }
+  .form .go { text-align: center; padding: .45rem; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; }
+  .notif { display: flex; gap: .6rem; margin: .75rem; padding: .6rem .75rem; border-radius: 12px; background: rgba(255,255,255,.92); color: var(--ink); }
+  .notif .ico { width: 2rem; height: 2rem; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+  .notif b { display: block; }
+
+  .note { display: flex; gap: .6rem; padding: .75rem .9rem; border-radius: var(--radius); border: 1px solid; margin: .75rem 0 0; }
+  .note.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-edge); }
+  .note.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-edge); }
+  .note p:last-child { margin-bottom: 0; }
+
+  /* Help: plain disclosures, so the text is still found by Find in page */
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  details + details { margin-top: .5rem; }
+  summary { list-style: none; display: flex; align-items: center; gap: .6ch; min-height: var(--tap); padding: .6rem .9rem; font-weight: 600; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; flex: none; color: var(--accent); }
+  details[open] > summary::before { content: "▾"; }
+  summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+  details > div { padding: 0 .9rem .9rem; }
+  details ol, details ul { margin: 0 0 .5rem; padding-left: 1.25rem; }
+  .top { display: inline-block; margin-top: .5rem; color: var(--accent-dark); }
+
+  @media print {
+    body { background: #fff; }
+    .choose, .top { display: none; }
+    .card, details { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 5v.01"/><path d="M12 12v.01"/><path d="M12 19v.01"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></symbol>
+  <symbol id="i-addhome" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8"/><path d="M8 12h8"/></symbol>
+  <symbol id="i-install" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 7v7"/><path d="M9 11l3 3 3-3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4z"/><path d="M10 21h4"/></symbol>
+  <symbol id="i-android" viewBox="0 0 24 24"><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9a4 4 0 018 0"/><path d="M7 5l1.5 2"/><path d="M17 5l-1.5 2"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h12a3 3 0 013 3v13H7a3 3 0 01-3-3z"/></symbol>
+</defs></svg>
+
+<main>
+  <h1 id="top">Get the app on your phone</h1>
+  <p>Put the app on your home screen, sign in, and allow notifications. Then you get a notification when someone writes in your groups. It takes about two minutes.</p>
+  <p class="muted small">It does not use the app store and it does not cost anything. You need the link your coordinator sent you, your mobile number, and the password your coordinator gave you.</p>
+
+  <nav class="choose" aria-label="Which phone do you have?">
+    <a href="#android"><svg class="i" aria-hidden="true"><use href="#i-android"/></svg>Android phone</a>
+    <a href="#iphone"><svg class="i" aria-hidden="true"><use href="#i-apple"/></svg>iPhone</a>
+  </nav>
+
+  <!-- ================= ANDROID ================= -->
+  <section class="card" aria-labelledby="android">
+    <h2 id="android">Android phone</h2>
+    <p class="muted small">Use Chrome.</p>
+    <ol class="steps">
+      <li><div>
+        <strong>Open the link in Chrome</strong>
+        <p class="small">If the link opened inside WhatsApp or another app, tap the three dots, then Open in Chrome.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Tap the three dots, then Install app</strong>
+        <p class="small">The dots are in the top right corner of Chrome. If you do not see Install app, tap Add to Home screen.</p>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="bar"><span class="addr">the app's link</span><span class="btn-ico tap"><svg class="i"><use href="#i-dots"/></svg></span></div>
+          <ul class="menu">
+            <li><svg class="i"><use href="#i-tabs"/></svg>New tab</li>
+            <li><svg class="i"><use href="#i-book"/></svg>Bookmarks</li>
+            <li class="tap"><svg class="i"><use href="#i-install"/></svg><b>Install app</b></li>
+          </ul>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Install</strong>
+        <p class="small">Tap Install again if Chrome asks.</p>
+        <div class="shot" aria-hidden="true"><div class="scr dialog">
+          <b>Install app?</b>
+          <div class="pair"><span>Cancel</span><span class="tap"><b>Install</b></span></div>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Open the app from your home screen</strong>
+        <p class="small">Find the new app icon and tap it. From now on, always open the app from there.</p>
+        <div class="shot" aria-hidden="true"><div class="scr home">
+          <span class="app other"><span class="ico"></span>Photos</span>
+          <span class="app"><span class="ico tap"><svg class="i"><use href="#i-chat"/></svg></span>Class Chat</span>
+          <span class="app other"><span class="ico"></span>Clock</span>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Sign in</strong>
+        <p class="small">Choose your country, type your mobile number without the first zero, then your password.</p>
+        <div class="shot" aria-hidden="true"><div class="scr form">
+          <div><label>Country</label><span class="in">United Kingdom (+44)</span></div>
+          <div><label>Mobile number</label><span class="in">7700 900123</span></div>
+          <div><label>Password</label><span class="in">••••••••</span></div>
+          <span class="go">Sign in</span>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Allow notifications, then Allow</strong>
+        <p class="small">Your phone asks you. Tap Allow, not Don't allow.</p>
+        <div class="shot" aria-hidden="true"><div class="scr dialog">
+          <b>Allow Class Chat to send you notifications?</b>
+          <div class="pair"><span>Don't allow</span><span class="tap"><b>Allow</b></span></div>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Send me a test notification</strong>
+        <p class="small">It should arrive in a few seconds.</p>
+      </div></li>
+    </ol>
+    <div class="note ok"><div>
+      <p><strong>You are ready.</strong> When someone writes, you see the group name, who wrote, and the first line. On most phones the app icon shows how many messages you have not read. Some Android phones show a dot instead of a number.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= IPHONE ================= -->
+  <section class="card" aria-labelledby="iphone">
+    <h2 id="iphone">iPhone</h2>
+    <p class="muted small">Use Safari, the blue compass icon.</p>
+
+    <div class="note warn"><div>
+      <p><strong>Notifications need iOS 16.4 or later.</strong> To check, open Settings, then General, then About. If your iPhone is older, you can still use the app, but you will not get notifications.</p>
+    </div></div>
+
+    <ol class="steps">
+      <li><div>
+        <strong>Open the link in Safari</strong>
+        <p class="small">It will not work from inside another app. If the link opened inside WhatsApp or another app, tap the three dots or the Share button and choose Open in Safari.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Tap the Share button</strong>
+        <p class="small">It is the square with an arrow pointing up, at the bottom of the screen.</p>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="bar"><span class="addr">the app's link</span></div>
+          <div style="height:2.5rem"></div>
+          <div class="bar bottom">
+            <span class="btn-ico"><svg class="i"><use href="#i-back"/></svg></span>
+            <span class="btn-ico tap"><svg class="i"><use href="#i-share"/></svg></span>
+            <span class="btn-ico"><svg class="i"><use href="#i-book"/></svg></span>
+            <span class="btn-ico"><svg class="i"><use href="#i-tabs"/></svg></span>
+          </div>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Scroll down and tap Add to Home Screen</strong>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <ul class="menu">
+            <li>Copy</li>
+            <li>Add to Reading List</li>
+            <li class="tap"><svg class="i"><use href="#i-addhome"/></svg><b>Add to Home Screen</b></li>
+          </ul>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Add</strong>
+        <p class="small">It is in the top right corner.</p>
+        <div class="shot" aria-hidden="true"><div class="scr bar" style="justify-content:space-between">
+          <span>Cancel</span><span>Add to Home Screen</span><span class="tap" style="padding:.1rem .5rem"><b>Add</b></span>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Close Safari and open the app from your home screen</strong>
+        <p class="small">Find the new app icon and tap it. From now on, always open the app from there. On an iPhone, notifications only work when you open the app from the home screen.</p>
+        <div class="shot" aria-hidden="true"><div class="scr home">
+          <span class="app other"><span class="ico"></span>Photos</span>
+          <span class="app"><span class="ico tap"><svg class="i"><use href="#i-chat"/></svg></span>Class Chat</span>
+          <span class="app other"><span class="ico"></span>Clock</span>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Sign in</strong>
+        <p class="small">Choose your country, type your mobile number without the first zero, then your password. If you signed in earlier in Safari, sign in once more here: your iPhone keeps the app separate from Safari.</p>
+        <div class="shot" aria-hidden="true"><div class="scr form">
+          <div><label>Country</label><span class="in">United Kingdom (+44)</span></div>
+          <div><label>Mobile number</label><span class="in">7700 900123</span></div>
+          <div><label>Password</label><span class="in">••••••••</span></div>
+          <span class="go">Sign in</span>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Allow notifications, then Allow</strong>
+        <p class="small">Your iPhone asks you. Tap Allow, not Don't Allow.</p>
+        <div class="shot" aria-hidden="true"><div class="scr dialog">
+          <b>“Class Chat” would like to send you notifications</b>
+          <div class="pair"><span>Don't Allow</span><span class="tap"><b>Allow</b></span></div>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Send me a test notification</strong>
+        <p class="small">It should arrive in a few seconds.</p>
+      </div></li>
+    </ol>
+    <div class="note ok"><div>
+      <p><strong>You are ready.</strong> When someone writes, you see the group name, who wrote, and the first line. The app icon shows how many messages you have not read.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= WHAT IT LOOKS LIKE ================= -->
+  <section class="card" aria-labelledby="looks">
+    <h2 id="looks">What a notification looks like</h2>
+    <p class="small">The group name, who wrote, and the first line. You never see anyone's phone number. We only use notifications for messages in your groups, never for adverts.</p>
+    <div class="shot" aria-hidden="true"><div class="scr home" style="display:block;padding:.25rem 0">
+      <div class="notif"><span class="ico"><svg class="i"><use href="#i-chat"/></svg></span><div><b>Maths, Year 9</b>Ms Patel: The worksheet for Thursday is ready.</div></div>
+      <div style="display:flex;gap:1rem;padding:.5rem 1rem 1rem">
+        <span class="app"><span class="ico"><svg class="i"><use href="#i-chat"/></svg><span class="badge">3</span></span>Class Chat</span>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- ================= HELP ================= -->
+  <section aria-labelledby="help">
+    <h2 id="help">If something does not work</h2>
+
+    <details>
+      <summary>No notification arrived</summary>
+      <div>
+        <p class="small">Check that your phone is not on silent, in Do Not Disturb, or in a Focus mode.</p>
+        <p class="small">If you tapped Don't allow by mistake, switch notifications on in your phone settings:</p>
+        <p class="small"><strong>Android:</strong> press and hold the app icon, tap App info, tap Notifications, then turn on Allow notifications.</p>
+        <p class="small"><strong>iPhone:</strong> open Settings, scroll down and tap the app's name, tap Notifications, then turn on Allow notifications. If the app is not in the list, it is not on your home screen yet: follow the iPhone steps again.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>I cannot sign in</summary>
+      <div>
+        <p class="small">Check that you chose the right country and typed your number without the first zero.</p>
+        <p class="small">If you forgot your password, your coordinator can give you a new one in a few seconds. Send them a message on the usual channel, say your name and that you need a new password. We do not send emails or codes.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>I do not see Install app or Add to Home Screen</summary>
+      <div>
+        <p class="small"><strong>Android:</strong> make sure you are in Chrome, not inside WhatsApp or another app. Look for Add to Home screen in the same menu.</p>
+        <p class="small"><strong>iPhone:</strong> make sure you are in Safari. In the Share menu, scroll down: Add to Home Screen is further down the list.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Other people use this phone</summary>
+      <div>
+        <p class="small">Sign out when you finish: tap Sign out at the top of the app. You will stop getting notifications on this phone until you sign in again.</p>
+      </div>
+    </details>
+
+    <p class="small" style="margin-top:1rem">Still stuck? Ask your coordinator to help.</p>
+  </section>
+</main>
+</body>
+</html>
