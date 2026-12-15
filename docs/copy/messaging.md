@@ -172,7 +172,7 @@ Screen 2 of 9. Shown after the first sign-in, and again from the menu on "Get no
 | install.title | Put the app on your home screen |
 | install.intro | This lets you open the app like any other app, and get a notification when someone writes in your groups. It takes about one minute. |
 | install.why_title | Why do this? |
-| install.why_body | The app opens faster, you see a number on the icon when you have new messages, and you do not need to type the address again. |
+| install.why_body | The app opens faster, the icon shows a number or a dot when you have new messages, and you do not need to type the address again. |
 | install.free_note | It does not use the app store and it does not cost anything. |
 | install.choose_title | Which phone do you have? |
 | install.choose_android | Android phone |
