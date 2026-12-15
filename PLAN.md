@@ -140,7 +140,7 @@ Teachers, students and parents share one area, `app/chat`: a list of their group
 
 **Times:** stored as `timestamptz` and shown in the viewer's own device time zone (M13).
 
-**Environment variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `APP_URL`.
+**Environment variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `APP_URL`, `LOGIN_EMAIL_DOMAIN` (a subdomain the client owns with no mail records, for the internal login addresses), and `CRON_SECRET` if `pg_cron` has to call the push retry route because the Vercel plan won't run a one-minute schedule.
 
 ---
 
