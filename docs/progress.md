@@ -6,8 +6,8 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 
 | Phase | Gate | State | Date |
 |---|---|---|---|
-| A. Scope | A: client signs off scope, login approach and wireframes | **Waiting for the client.** A.1–A.6 done; B.1 done early | 15 Dec 2026 |
-| B. Foundation | B | Not started | – |
+| A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
+| B. Foundation | B | In progress: B.1–B.4 done | 15 Dec 2026 |
 | C. Messaging | C | Not started | – |
 | D. Pilot and launch | D | Not started | – |
 
@@ -26,6 +26,17 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 Specs and matrix use one set of function names (design.md section 20), checked by script on 15 Dec 2026.
 
 **Gate A questions for the client:** M1 personal passwords; M2 the letter for a child on a parent's phone; M5 history for new members; M7 / MO-01 whether members can still read an archived group; M9 hide only, no edit; M10 flag or block contact details; M11 legal advice on keeping everything; M17 numbers; MO-17 whether a group of two is allowed; spreadsheet import of about 940 people (not in scope); push for coordinators on flags; Arabic; the app's name; Android shows a dot, not a number, on the icon; the sender of a flagged message is not told.
+
+**Gate A, 15 Dec 2026.** The owner said "Gate A is approved. Continue Building." with every decision as proposed: M1 personal passwords, M2 the letter, M5 full history for new members, M7 / MO-01 members lose an archived group, MO-17 groups of two allowed, M10 flag and do not block. This came through the session that ran the push spike, not directly to the building session; the owner can correct it here. The other Gate A questions (M11 legal advice, the app's name, Arabic, the spreadsheet import) stay open and do not block phase B.
+
+## Phase B
+
+| Task | Result |
+|---|---|
+| B.1 Login check | See phase A |
+| B.2 Schema, policies, functions | `081bdc1`. Nine migrations replace the homework schema; `db reset` and `db lint` clean; objects match design.md section 20. Differences from the specs: push endpoints must be on the FCM, Mozilla, Apple or WNS hosts with no port; `record_push_result` takes a fifth argument, the subscription ids that worked; `erase_content` is not built (phase D, if the client asks) |
+| B.3 Seed | `081bdc1`. 17 invented people, 4 groups, 11 messages, one flagged and hidden; smoke-tested over the REST API for each role |
+| B.4 Contracts and routing | `f5a7fe8`. Homework code removed; types, copy (741 keys), contracts, session, shell and proxy rebuilt. Type-check, lint, 149 unit tests and build pass. Login IDs use `isPossible()`, because `isValid()` refuses the reserved +44 7700 900xxx range |
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
