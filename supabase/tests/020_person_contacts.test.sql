@@ -1,0 +1,50 @@
+-- docs/rls-matrix.md section 4: person_contacts (G-person_contacts-01 to 10). Written from the matrix only; the policies were not read.
+-- Codes: AD coordinator, LD lead, TG/SG/PG teacher/student/parent in the group, OG other group, RM removed, AR archived group, SU can't act, AN signed out.
+-- "This group" is G (Tap Physics); H is Tap Chemistry, A is the archived Tap Biology (helpers.sqlinc has the whole list).
+begin;
+\ir helpers.sqlinc
+select plan(35);
+
+-- ===== select ====================================================================================
+select t.xs('G-person_contacts-01/AD+LD: a student''s row: admins only', t.codes('AD') || t.codes('LD'), $tap$select * from public.person_contacts where person_id = t.id('sG')$tap$, '1');
+select t.xs('G-person_contacts-01/TG+SG+PG+OG+RM+AR+SU: a student''s row: admins only', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select * from public.person_contacts where person_id = t.id('sG')$tap$, '0');
+select t.xs('G-person_contacts-01/AN: a student''s row: admins only', t.codes('AN'), $tap$select * from public.person_contacts where person_id = t.id('sG')$tap$, 'E:42501');
+select t.xs('G-person_contacts-01/AD+LD: every fixture row: admins only', t.codes('AD') || t.codes('LD'), $tap$select 1 from public.person_contacts where person_id::text like '7a700000%'$tap$, '31');
+select t.xs('G-person_contacts-01/TG+SG+PG+OG+RM+AR+SU: every fixture row: admins only', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select 1 from public.person_contacts where person_id::text like '7a700000%'$tap$, '0');
+select t.xs('G-person_contacts-01/AN: every fixture row: admins only', t.codes('AN'), $tap$select 1 from public.person_contacts where person_id::text like '7a700000%'$tap$, 'E:42501');
+select t.xs('G-person_contacts-01/AD+LD: an admin''s row: admins read admins'' contacts', t.codes('AD') || t.codes('LD'), $tap$select phone, email from public.person_contacts where person_id = t.id('lead')$tap$, '1');
+select t.xs('G-person_contacts-01/TG+SG+PG+OG+RM+AR+SU: an admin''s row: admins read admins'' contacts', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select phone, email from public.person_contacts where person_id = t.id('lead')$tap$, '0');
+select t.xs('G-person_contacts-01/AN: an admin''s row: admins read admins'' contacts', t.codes('AN'), $tap$select phone, email from public.person_contacts where person_id = t.id('lead')$tap$, 'E:42501');
+select t.xs('G-person_contacts-05/AD+LD: own row: a member can''t read their own contact row', t.codes('AD') || t.codes('LD'), $tap$select phone from public.person_contacts where person_id = %me%$tap$, '1');
+select t.xs('G-person_contacts-05/TG+SG+PG+OG+RM+AR+SU: own row: a member can''t read their own contact row', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select phone from public.person_contacts where person_id = %me%$tap$, '0');
+select t.xs('G-person_contacts-05/AN: own row: a member can''t read their own contact row', t.codes('AN'), $tap$select phone from public.person_contacts where person_id = %me%$tap$, 'E:42501');
+select t.xs('MA-09/AD+LD: filter by phone prefix: never a hit for a member', t.codes('AD') || t.codes('LD'), $tap$select 1 from public.person_contacts where phone like '+4477009%' and person_id::text like '7a700000%'$tap$, '31');
+select t.xs('MA-09/TG+SG+PG+OG+RM+AR+SU: filter by phone prefix: never a hit for a member', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select 1 from public.person_contacts where phone like '+4477009%'$tap$, '0');
+select t.xs('MA-09/AN: filter by phone prefix: never a hit for a member', t.codes('AN'), $tap$select 1 from public.person_contacts where phone like '+4477009%'$tap$, 'E:42501');
+
+-- ===== insert, update, delete ====================================================================
+select t.xs('G-person_contacts-02/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: a direct insert is refused for everybody', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$insert into public.person_contacts (person_id, phone) values (t.id('fs1'), '+447700900777')$tap$, 'E:42501');
+select t.xse('G-person_contacts-03/AD+LD: email of a student: admins only', t.codes('AD') || t.codes('LD'), $tap$update public.person_contacts set email = 'changed@example.com' where person_id = t.id('sG')$tap$, null, t.snap('public.person_contacts'), '1|CHANGED');
+select t.xse('G-person_contacts-03/TG+SG+PG+OG+RM+AR+SU: email of a student: admins only', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$update public.person_contacts set email = 'changed@example.com' where person_id = t.id('sG')$tap$, null, t.snap('public.person_contacts'), '0|same');
+select t.xse('G-person_contacts-03/AN: email of a student: admins only', t.codes('AN'), $tap$update public.person_contacts set email = 'changed@example.com' where person_id = t.id('sG')$tap$, null, t.snap('public.person_contacts'), 'E:42501');
+select t.xse('G-person_contacts-03/AD: a coordinator can''t change a lead''s email', array['coord'], $tap$update public.person_contacts set email = 'x@example.com' where person_id = t.id('lead')$tap$, null, t.snap('public.person_contacts'), '0|same');
+select t.xse('G-person_contacts-03/AD: ... nor another coordinator''s', array['coord'], $tap$update public.person_contacts set email = 'x@example.com' where person_id = t.id('coord2')$tap$, null, t.snap('public.person_contacts'), '0|same');
+select t.xse('G-person_contacts-03/AD: ... nor their own (only a lead acts on admin accounts)', array['coord'], $tap$update public.person_contacts set email = 'x@example.com' where person_id = t.id('coord')$tap$, null, t.snap('public.person_contacts'), '0|same');
+select t.xse('G-person_contacts-03/LD: a lead can change a coordinator''s email', array['lead'], $tap$update public.person_contacts set email = 'x@example.com' where person_id = t.id('coord')$tap$, null, t.snap('public.person_contacts'), '1|CHANGED');
+select t.xse('G-person_contacts-03/LD: ... and another lead''s', array['lead'], $tap$update public.person_contacts set email = 'x@example.com' where person_id = t.id('lead2')$tap$, null, t.snap('public.person_contacts'), '1|CHANGED');
+select t.xs('G-person_contacts-03/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: phone can''t be updated directly: no column grant (function only: approve_login_change)', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$update public.person_contacts set phone = '+447700900888' where person_id = t.id('sG')$tap$, 'E:42501');
+select t.xs('G-person_contacts-03/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: login_suffix can''t be updated directly', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$update public.person_contacts set login_suffix = 'z' where person_id = t.id('sG')$tap$, 'E:42501');
+select t.xs('G-person_contacts-04/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: a delete is refused for everybody', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$delete from public.person_contacts where person_id = t.id('fs1')$tap$, 'E:42501');
+select t.xsl('G-person_contacts-04/SV: the secret key can''t delete a row (no_delete, MO-23)', array['service'], $tap$delete from public.person_contacts where person_id = t.id('fs1')$tap$, 'E:%');
+
+-- ===== rules =====================================================================================
+select is((select count(*) from pg_indexes where schemaname = 'public' and tablename = 'person_contacts' and indexdef ilike '%unique%' and (indexdef ilike '%phone%' or indexdef ilike '%email%' or indexdef ilike '%login_suffix%'))::text, '0', 'G-person_contacts-06: no unique index on phone, login_suffix or email');
+select is((select count(*) from public.person_contacts where phone = (select phone from public.person_contacts where person_id = t.id('sG')))::text, '2', 'G-person_contacts-06: a parent and child may share a phone number (two fixture rows share one)');
+select t.xact('G-person_contacts-07: an email change is audited (contact.changed)', 'coord', $tap$update public.person_contacts set email = 'audited-1@example.com' where person_id = t.id('sG')$tap$, 'contact.changed', '1|1');
+select t.xse('G-person_contacts-07: ... by field name only: the new value never reaches audit_log', array['coord'], $tap$update public.person_contacts set email = 'audited-2@example.com' where person_id = t.id('sG')$tap$, $tap$select count(*)::text from public.audit_log where before::text like '%audited-2%' or after::text like '%audited-2%'$tap$, null, '1|0');
+select is((select count(*) from pg_stats where schemaname = 'public' and tablename = 'person_contacts' and attname in ('phone', 'login_suffix', 'email'))::text, '0', 'G-person_contacts-08: no planner statistics are kept on phone, login_suffix or email');
+select is((select count(*) from pg_attribute where attrelid = 'public.person_contacts'::regclass and attname in ('phone', 'login_suffix', 'email') and attstattarget = 0)::text, '3', 'G-person_contacts-08: the statistics target of those columns is 0');
+select is((select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'person_contacts')::text, 'created_at,email,login_suffix,person_id,phone,updated_at', 'G-person_contacts-01: the table''s columns are exactly the matrix''s');
+
+select * from finish();
+rollback;
