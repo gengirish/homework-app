@@ -7,7 +7,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 | Phase | Gate | State | Date |
 |---|---|---|---|
 | A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
-| B. Foundation | B | In progress: B.1–B.8 done; B.9 review running | 15 Dec 2026 |
+| B. Foundation | B | In progress: B.1–B.9 done; Gate B waits for two owner decisions (see B.9) | 15 Dec 2026 |
 | C. Messaging | C | Not started | – |
 | D. Pilot and launch | D | Not started | – |
 
@@ -42,12 +42,25 @@ Specs and matrix use one set of function names (design.md section 20), checked b
 | B.6 Sign-in and profile | `a537a1e`. Phone and password, one message for a wrong number or password, failures counted per HMAC of the login ID, paused shown only after the right password, own password change. App name "Class Chat" until the client gives one |
 | B.7 Admin people | `6ab091d`. Create, edit, login change, reset, status, lead, parent links; only leads manage admins; a number search never reaches the address bar |
 | B.8 Admin groups | `d4bcaf1`. Groups, members (linked parents offered on add and remove), archive, restore, subject and class labels. A label's archive time now comes from the database clock |
+| B.9 Independent review | A new reviewer attacked the schema, policies, Auth and server actions on the local stack. No break of rules 1 and 3–8 in the database or server actions. Seven findings, below |
 
-**Full check, 15 Dec 2026, on `8e6cb78`:** typecheck, lint, 226 unit tests, 56 API tests, db reset, db lint, 927 pgTAP assertions, build and 36 browser tests at phone and desktop size pass.
+**B.9 findings and what was done**
+
+1. *Medium, open (owner):* anyone can tell whether a phone number has an account: Auth's one-time-code and magic-link calls answer differently for a known login, and a wrong password takes about 0.1 s longer for a known one (K1, MO-19). Email codes and links are on locally, against G-config-02; the CLI can't switch them off, but the database already refuses those sessions (new API test). **Hosted:** turn off "Enable magic links and email OTP" in Auth settings (free; needs the owner's OK to touch the hosted project). The timing difference is Auth's own and stays an accepted K1 risk unless the owner decides otherwise.
+2. *Medium, partly fixed:* the lockout (10 failures in 15 minutes per login) lives only in our server, so a direct call to Auth with the public key bypasses it, leaving Auth's 30 tries per 5 minutes per IP. Fixed: the own-password change now counts wrong current passwords and respects the lockout. **Open (owner):** Supabase's password-verification hook would enforce it inside Auth, but needs the Team plan (paid); a CAPTCHA on Auth (Turnstile, free) is the other option, at some friction for families.
+3. *Low, fixed:* the push spike's unauthenticated send route, `spike-sw.js` and the proxy matcher entries were on this branch; removed. Production still serves them until the next deploy.
+4. *Low, follow-up C.3/C.4:* the contact flagger misses spelled-out and non-Latin digits, and push previews show the first line. Fix with C.3: broaden `contact_reasons` across Unicode digit classes, or show no message text in pushes.
+5. *Low, fixed:* after a failed password write, the one-minute approval stayed open for anyone holding the old password. Migration `20261216201100` adds `withdraw_password_change`, called by both password paths on failure.
+6. *Low, fixed ahead of the files task:* `keepUpload` now takes the server-chosen folder and refuses any other path before the move.
+7. *Low, accepted:* sign-in sends the first `x-forwarded-for` hop to Auth; safe on Vercel, which sets it. Recorded in `src/lib/supabase/auth.ts`.
+
+**Full check after the B.9 fixes, 15 Dec 2026:** typecheck, lint, 220 unit tests, 57 API tests (1 to-do), db reset, db lint, 927 pgTAP assertions, build and 34 browser tests pass. The browser tests now run on two workers: four left pages stuck loading on this machine.
+
+**Full check, 15 Dec 2026, on `8e6cb78`:** typecheck, lint, 226 unit tests, 56 API tests, db reset, db lint, 927 pgTAP assertions, build and 34 browser tests at phone and desktop size pass.
 
 **Follow-ups noted at the merges:** texts the builders wrote inline need copy keys (people, groups and profile screens); `archive` and `search` icons; the admin "Open" chat link and the flag badge on the groups list wait for phase C; the generated types show `login_suffix` and `email` as never null; Realtime drops the first broadcast after a database restart, so the chat screen must refetch on reconnect (C.2).
 
-**Push spike, 15 Dec 2026** (PR #4, tested by the owner on a real Android phone in Chrome and a real iPhone as a home-screen app on iOS 16.4+, against the production spike page): a notification sent while the phone was locked arrived on the lock screen of both; both showed the number on the app icon (`setAppBadge`, from the page and from the service worker on push). This lowers the risk for C.3 and covers half of Gate C's phone condition; Gate C still needs the real C.3 build to pass the same test. PR #4 lists the gotchas and the code to reuse. **Before the pilot:** remove the spike (`src/app/spike-push`, `spike-sw.js`, the proxy matcher entries) and set `VAPID_*` as project environment variables (C.3/D.1); today production serves the public spike routes and the VAPID keys are on that one deployment only.
+**Push spike, 15 Dec 2026** (PR #4, tested by the owner on a real Android phone in Chrome and a real iPhone as a home-screen app on iOS 16.4+, against the production spike page): a notification sent while the phone was locked arrived on the lock screen of both; both showed the number on the app icon (`setAppBadge`, from the page and from the service worker on push). This lowers the risk for C.3 and covers half of Gate C's phone condition; Gate C still needs the real C.3 build to pass the same test. PR #4 lists the gotchas and the code to reuse. **Before the pilot:** the spike is removed from `replan-messaging` (B.9); set `VAPID_*` as project environment variables (C.3/D.1); today production serves the public spike routes and the VAPID keys are on that one deployment only.
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
@@ -168,6 +181,7 @@ Everything below this line is the record of the homework app, kept because most 
 
 ## To set on the hosted project (not in `config.toml`)
 
+- Turn off "Enable magic links and email OTP" in Auth's email provider (B.9, MO-19). Password sign-in is not affected.
 - Turn on Auth "IP address forwarding". Without it, the whole school shares one sign-in limit (30 tries in 5 minutes).
 - Copy the three email templates (needs our own mail sender). The link lifetime and sign-up settings are done.
 - Turn off Realtime "Allow public access". Leave only `public` among the exposed schemas.

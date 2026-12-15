@@ -20,6 +20,26 @@ describe("accounts exist only when the institute makes them", () => {
     expect(listed.data.users.some((u) => u.email === email)).toBe(false);
   });
 
+  test("G-config-02 / B.9 a session from an email code or link gets nothing, even for a real account", async () => {
+    // Local Auth can't switch these off (the hosted project can, and must: MO-19). The database is the
+    // backstop: has_live_session accepts only password sessions.
+    const who = await makePerson("teacher", "Olive Otp");
+    const { groupId } = await makeGroup("Otp group", [who.id]);
+    const link = await server.auth.admin.generateLink({ type: "magiclink", email: who.email });
+    expect(link.error).toBeNull();
+    const verified = await anonymous().auth.verifyOtp({ token_hash: link.data.properties!.hashed_token, type: "magiclink" });
+    expect(verified.error).toBeNull();
+    const token = verified.data.session!.access_token;
+    const methods = (decode(token).amr as { method: string }[]).map((m) => m.method);
+    expect(methods).not.toContain("password");
+    const messages = await rest(`rpc/group_messages`, token, { method: "POST", body: JSON.stringify({ p_group_id: groupId }) });
+    expect(messages.text).toContain("not_found");
+    const mine = await rest(`rpc/my_account`, token, { method: "POST" });
+    expect(mine.text).not.toContain(who.phone);
+  });
+
+  test.todo("MO-19 hosted only: one-time code and magic link answer the same for a known and an unknown login (switched off in the dashboard)");
+
   test("G-config-02 anonymous sign-in is off", async () => {
     expect((await authCall("POST", "signup", { data: {} })).status).toBeGreaterThanOrEqual(400);
     const { error } = await anonymous().auth.signInAnonymously();

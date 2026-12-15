@@ -7,6 +7,7 @@ import { createAuthClient, createOneOffAuthClient } from "@/lib/supabase/auth";
 import { loginEmailDomain } from "@/lib/server-env";
 
 import { authFailure } from "./auth-failure";
+import { failureKey } from "./failure-key";
 
 export type SetPasswordFailure = "admin_short" | "weak" | "same" | "refused" | "error";
 export type SetPasswordResult = { ok: true } | { ok: false; reason: SetPasswordFailure };
@@ -34,6 +35,8 @@ export async function setPassword(input: {
 
   const { error } = await admin.auth.admin.updateUserById(input.userId, { password: input.password });
   if (!error) return { ok: true };
+  // Close the approval at once, so nobody holding the old password can use it through Auth (B.9).
+  await admin.rpc("withdraw_password_change", { p_user_id: input.userId });
   const kind = authFailure(error);
   return { ok: false, reason: kind === "weak" ? "weak" : kind === "same" ? "same" : "error" };
 }
@@ -57,10 +60,21 @@ export async function changeOwnPassword(input: {
 }): Promise<ChangeOwnPasswordResult> {
   const email = loginEmail(input.loginId, loginEmailDomain());
 
+  // Wrong current passwords count towards the same lockout as sign-in, so a signed-in session on a
+  // shared phone can't be used to guess the password (B.9).
+  const key = failureKey(input.loginId);
+  const admin = createAdminClient();
+  const blocked = await admin.rpc("sign_in_blocked", { p_key: key });
+  if (blocked.error) return { ok: false, reason: "error" };
+  if (blocked.data) return { ok: false, reason: "rate_limited" };
+
   const check = await (await createOneOffAuthClient()).signInWithPassword({ email, password: input.current });
   if (check.error) {
     const kind = authFailure(check.error);
-    if (kind === "credentials") return { ok: false, reason: "current_wrong" };
+    if (kind === "credentials") {
+      await admin.rpc("note_sign_in_failure", { p_key: key });
+      return { ok: false, reason: "current_wrong" };
+    }
     return { ok: false, reason: kind === "rate_limited" ? "rate_limited" : "error" };
   }
 

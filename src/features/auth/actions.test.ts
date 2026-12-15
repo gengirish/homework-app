@@ -175,7 +175,7 @@ describe("changePassword", () => {
     oneOffSignIn.mockResolvedValue({ data: {}, error: wrongPassword });
     const result = await changePassword(null, change("a-new-password"));
     expect(result).toMatchObject({ ok: false, fields: { current: expect.stringContaining("not your current password") } });
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith("approve_password_change", expect.anything());
   });
 
   it("signs this device in again with the new password", async () => {

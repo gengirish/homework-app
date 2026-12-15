@@ -199,7 +199,11 @@ export async function resetPassword(_: ActionState<PasswordReset>, form: FormDat
   if (approved.error) return failed(t("people.reset.err"));
 
   const changed = await admin.auth.admin.updateUserById(personId, { password });
-  if (changed.error) return failed(t("people.reset.err"));
+  if (changed.error) {
+    // Close the approval at once, so nobody holding the old password can use it through Auth (B.9).
+    await admin.rpc("withdraw_password_change", { p_user_id: personId });
+    return failed(t("people.reset.err"));
+  }
 
   const dropped = await admin.rpc("drop_push_subscriptions", { p_actor: account.id, p_user_id: personId });
   // The old password is already dead. Asking the admin to reset again is safe and finishes the job.

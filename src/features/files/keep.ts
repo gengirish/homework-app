@@ -17,14 +17,26 @@ export function keptPath(path: string): string {
   return path.slice(0, slash) + uuid.join("-") + path.slice(path.lastIndexOf("."));
 }
 
+const UPLOAD_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png)$/;
+
+/** The same rule as private.path_in_folder: directly inside `folder`, with an upload's name. */
+export function inFolder(path: string, folder: string): boolean {
+  return folder.length > 0 && path.startsWith(`${folder}/`) && UPLOAD_NAME.test(path.slice(folder.length + 1));
+}
+
 /**
  * Moves an upload out of reach of its upload link, which still works for up to 2 hours and can replace
  * what is stored there (C48). Call it before the file is checked.
  *
  * The result of the move isn't looked at. After a lost connection the browser asks again, and then the
  * file is already in its place. If it isn't there, the check finds nothing and refuses.
+ *
+ * `folder` is the folder the server has already tied to this user and group, never one taken from the
+ * request: the move uses the secret key, so without this check a member could move another group's
+ * pending upload (B.9). The rule is the database's private.path_in_folder.
  */
-export async function keepUpload(admin: Storage, bucket: string, path: string): Promise<string> {
+export async function keepUpload(admin: Storage, bucket: string, folder: string, path: string): Promise<string> {
+  if (!inFolder(path, folder)) throw new Error("upload path outside its folder");
   const kept = keptPath(path);
   await admin.storage.from(bucket).move(path, kept);
   return kept;

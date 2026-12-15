@@ -220,6 +220,17 @@ describe("resetPassword", () => {
     expect(mocks.adminRpc).toHaveBeenCalledWith("drop_push_subscriptions", { p_actor: LEAD, p_user_id: OTHER });
   });
 
+  it("withdraws the approval when Auth refuses the new password", async () => {
+    mocks.updateUserById.mockImplementationOnce(async () => {
+      mocks.order.push("updateUserById");
+      return { data: null, error: { code: "weak_password", status: 422 } };
+    });
+    const result = await resetPassword(null, form({ personId: OTHER, password: "tiger-1234" }));
+    expect(result.ok).toBe(false);
+    expect(mocks.adminRpc).toHaveBeenCalledWith("withdraw_password_change", { p_user_id: OTHER });
+    expect(mocks.adminRpc).not.toHaveBeenCalledWith("drop_push_subscriptions", expect.anything());
+  });
+
   it("changes nothing when approval is refused", async () => {
     mocks.adminRpc.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "not_found" } });
     const result = await resetPassword(null, form({ personId: OTHER, password: "tiger-1234" }));

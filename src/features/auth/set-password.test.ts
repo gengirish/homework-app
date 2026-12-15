@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server-env", () => ({ loginEmailDomain: () => "login.example.com" }));
+vi.mock("./failure-key", () => ({ failureKey: (id: string) => `key:${id}` }));
 
 const rpc = vi.fn();
 const updateUserById = vi.fn();
@@ -67,6 +68,17 @@ describe("setPassword", () => {
       reason: "same",
     });
   });
+
+  it("withdraws the approval when Auth refuses the new password", async () => {
+    updateUserById.mockResolvedValue({ error: { code: "weak_password", status: 422 } });
+    await setPassword({ ...ids, role: "student", password: "long-enough" });
+    expect(rpc).toHaveBeenLastCalledWith("withdraw_password_change", { p_user_id: "user-1" });
+  });
+
+  it("leaves no withdrawal behind a change that worked", async () => {
+    await setPassword({ ...ids, role: "student", password: "long-enough" });
+    expect(rpc).not.toHaveBeenCalledWith("withdraw_password_change", expect.anything());
+  });
 });
 
 describe("changeOwnPassword", () => {
@@ -79,7 +91,19 @@ describe("changeOwnPassword", () => {
       email: "447700900121@login.example.com",
       password: "old-password",
     });
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith("approve_password_change", expect.anything());
+  });
+
+  it("counts a wrong current password towards the sign-in lockout", async () => {
+    oneOffSignIn.mockResolvedValue({ error: { code: "invalid_credentials", status: 400 } });
+    await changeOwnPassword(own);
+    expect(rpc).toHaveBeenCalledWith("note_sign_in_failure", { p_key: "key:+447700900121" });
+  });
+
+  it("refuses to check the password at all while the login is locked", async () => {
+    rpc.mockImplementation(async (name: string) => ({ data: name === "sign_in_blocked", error: null }));
+    expect(await changeOwnPassword(own)).toEqual({ ok: false, reason: "rate_limited" });
+    expect(oneOffSignIn).not.toHaveBeenCalled();
   });
 
   it("is its own actor, and signs this device in again", async () => {

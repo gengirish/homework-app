@@ -852,6 +852,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      withdraw_password_change: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       flag_outcome: "cleared" | "hidden"
