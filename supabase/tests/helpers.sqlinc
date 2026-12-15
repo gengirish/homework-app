@@ -63,7 +63,7 @@ create schema t;
 grant usage on schema t to public;
 
 create function t.id(k text) returns uuid language sql immutable as
-$$ select ('7a700000' || substr(md5('tap:' || k), 9, 24))::uuid $$;
+$$ select ('7a700000' || substr(md5('tap:' || k), 9, 4) || '8' || substr(md5('tap:' || k), 14, 19))::uuid $$;
 create function t.sid(k text) returns uuid language sql immutable as
 $$ select ('5e550000' || substr(md5('sess:' || k), 9, 24))::uuid $$;
 grant execute on function t.id(text), t.sid(text) to public;

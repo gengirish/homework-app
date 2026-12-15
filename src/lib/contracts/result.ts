@@ -41,6 +41,7 @@ export const errorKeys = {
   photo_location: "error.photo_location",
   file_too_large: "error.file_too_large",
   rate_limited: "error.rate_limited",
+  upload_limit: "error.upload_limit",
   in_use: "admin.classes.error_in_use",
   archived: "admin.classes.error_archived",
   email_change_refused: "admin.users.email_change_refused",

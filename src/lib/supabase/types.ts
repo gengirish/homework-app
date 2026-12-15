@@ -1126,6 +1126,12 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: undefined
       }
+      count_file_check: { Args: never; Returns: undefined }
+      count_homework_audience: {
+        Args: { p_homework_id: string }
+        Returns: number
+      }
+      create_deadline_reminders: { Args: never; Returns: number }
       create_user_records: {
         Args: {
           p_actor: string
@@ -1181,6 +1187,24 @@ export type Database = {
       my_flagged_messages: {
         Args: { p_conversation_id: string }
         Returns: string[]
+      }
+      my_homework_counts: {
+        Args: never
+        Returns: {
+          handed_in: number
+          homework_id: string
+          is_open: boolean
+          late: number
+          recipients: number
+          waiting: number
+        }[]
+      }
+      my_students: {
+        Args: never
+        Returns: {
+          student_id: string
+          subject_id: string
+        }[]
       }
       needs_teacher: {
         Args: never
@@ -1272,6 +1296,18 @@ export type Database = {
           p_submission_id: string
         }
         Returns: undefined
+      }
+      save_homework: {
+        Args: {
+          p_deadline?: string
+          p_homework_id?: string
+          p_instructions?: string
+          p_max_marks?: number
+          p_subject_id: string
+          p_targets: Json
+          p_title: string
+        }
+        Returns: string
       }
       send_attachment: {
         Args: {

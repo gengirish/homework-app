@@ -94,10 +94,10 @@ async function teacherClient(email: string) {
 }
 
 /** Sets and publishes homework for one student the way the app will: draft, PDF, target, publish. */
-export async function setHomework(teacher: { id: string; email: string }, subjectId: string, studentId: string) {
+export async function setHomework(teacher: { id: string; email: string }, subjectId: string, studentId: string, dueInMs = 86_400_000) {
   const client = await teacherClient(teacher.email);
   const homework = { id: crypto.randomUUID(), title: `Fractions ${crypto.randomUUID().slice(0, 8)}` };
-  const deadline = new Date(Date.now() + 86_400_000).toISOString();
+  const deadline = new Date(Date.now() + dueInMs).toISOString();
   await client
     .from("homework")
     .insert({ ...homework, teacher_id: teacher.id, subject_id: subjectId, deadline, max_marks: 10 })
@@ -109,13 +109,15 @@ export async function setHomework(teacher: { id: string; email: string }, subjec
     .rpc("prepare_upload", { p_kind: "homework_pdf", p_parent_id: homework.id, p_mime: pdf.type, p_size: pdf.size })
     .throwOnError();
   const [slot] = slots as { bucket: string; path: string }[];
-  const uploaded = await server.storage.from(slot.bucket).upload(slot.path, pdf, { contentType: pdf.type });
+  // Only a file the server has moved, with a version 8 name, can be linked (C48).
+  const kept = slot.path.replace(/-4(?=[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$)/, "-8");
+  const uploaded = await server.storage.from(slot.bucket).upload(kept, pdf, { contentType: pdf.type });
   if (uploaded.error) throw uploaded.error;
   await server
     .rpc("attach_homework_pdf", {
       p_user_id: teacher.id,
       p_homework_id: homework.id,
-      p_path: slot.path,
+      p_path: kept,
       p_object_id: uploaded.data.id,
       p_size: pdf.size,
     })

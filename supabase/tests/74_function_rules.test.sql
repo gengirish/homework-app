@@ -3,7 +3,7 @@
 -- M-function-42 and M-function-43 talk about two transactions at the same time. One pgTAP file has one transaction, so these two
 -- are tested in order, one call after the other: the second one must see what the first one did.
 -- Not built yet, so not in the lists below: erase_content, claim_alert, record_alert_result, apply_alert_status, stuck_alerts,
--- create_deadline_reminders and the five report_ functions. When they are built, add them to the lists and the test fails until then.
+-- the five report_ functions. When they are built, add them to the lists and the test fails until then.
 begin;
 \ir helpers.sqlinc
 select * from no_plan();
@@ -13,7 +13,7 @@ select is((select string_agg(p.proname, ',' order by p.proname)
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
-  'admin_user_flags,get_upload_limits,hide_message,log_admin_event,move_student,my_account,my_flagged_messages,needs_teacher,open_conversation,prepare_upload,publish_evaluation,publish_homework,reassign_homework,removed_messages,replace_teacher,return_submission,review_flag,save_evaluation,set_guardian_consent,set_user_status,start_submission,submit_submission,transfer_student',
+  'admin_user_flags,count_file_check,count_homework_audience,get_upload_limits,hide_message,log_admin_event,move_student,my_account,my_flagged_messages,my_homework_counts,my_students,needs_teacher,open_conversation,prepare_upload,publish_evaluation,publish_homework,reassign_homework,removed_messages,replace_teacher,return_submission,review_flag,save_evaluation,save_homework,set_guardian_consent,set_user_status,start_submission,submit_submission,transfer_student',
   'M-function-40: the functions in public that authenticated can execute are exactly the "functions people call" of section 5');
 select is((select string_agg(p.proname, ',' order by p.proname)
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -24,15 +24,15 @@ select is((select string_agg(p.proname, ',' order by p.proname)
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and has_function_privilege('service_role', p.oid, 'execute')
              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-             and p.proname in ('create_user_records','clear_must_change_password','attach_homework_pdf','attach_submission_file','send_attachment','require_password_change','approve_email_change','unlinked_files')),
-  'approve_email_change,attach_homework_pdf,attach_submission_file,clear_must_change_password,create_user_records,require_password_change,send_attachment,unlinked_files',
+             and p.proname in ('create_user_records','clear_must_change_password','attach_homework_pdf','attach_submission_file','send_attachment','require_password_change','approve_email_change','unlinked_files','create_deadline_reminders')),
+  'approve_email_change,attach_homework_pdf,attach_submission_file,clear_must_change_password,create_deadline_reminders,create_user_records,require_password_change,send_attachment,unlinked_files',
   'M-function-40: service_role can execute every built server-only function');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and has_function_privilege('public', p.oid, 'execute') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')), 0::bigint,
   'M-function-40: EXECUTE is revoked from public on every function in public');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
-             and p.proname in ('create_user_records','clear_must_change_password','attach_homework_pdf','attach_submission_file','send_attachment','require_password_change','approve_email_change','unlinked_files')), 0::bigint,
+             and p.proname in ('create_user_records','clear_must_change_password','attach_homework_pdf','attach_submission_file','send_attachment','require_password_change','approve_email_change','unlinked_files','create_deadline_reminders')), 0::bigint,
   'M-leak-07 / M-function-40: authenticated can execute none of the server-only functions');
 -- and by calling: M-refusal-07, a function the caller has no EXECUTE grant for gives 42501 (checked per function in 70 to 75)
 select t.x('M-refusal-07/AN: signed out, a function nobody but the server may run gives 42501', 'anon', $$select * from public.unlinked_files(1)$$, 'E:42501');

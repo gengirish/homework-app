@@ -1,6 +1,6 @@
 -- docs/rls-matrix.md section 7: "A suspended student: what others see" (M-seen-suspended-01 to 12), "A deactivated student" (M-seen-deactivated-01 to 12)
 -- and "A suspended or deactivated teacher: what students see" (M-seen-teacher-01 to 07).
--- Not built yet: M-seen-suspended-07 and 08, M-seen-deactivated-08 (alert and reminder jobs).
+-- Not built yet: M-seen-suspended-07 and the alert half of M-seen-deactivated-08. Reminders are in 84.
 -- API only (listed, not tested here): M-seen-suspended-11, M-seen-teacher-06 (the live channel parts; the events are tested in 76).
 begin;
 \ir helpers.sqlinc

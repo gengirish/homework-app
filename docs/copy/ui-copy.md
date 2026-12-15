@@ -33,6 +33,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | common.error_slow | This is taking longer than usual. Wait a moment, or try again. |
 | common.error_not_found | We could not find that page. Go back to your home page and try again. |
 | error.rate_limited | You are doing that too quickly. Wait a minute and try again. |
+| error.upload_limit | You have added too many files today. Please try again tomorrow. |
 | error.wrong_state | That cannot be done at this stage. Refresh the page and look again. |
 | error.too_many_files | You can add up to {max_count} files. Remove one before you add another. |
 | error.file_type | We cannot use this kind of file. Please add a PDF, JPG or PNG. |
@@ -284,6 +285,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | teacher.homework_create.error_unassigned | One or more students are not assigned to you. Remove them and try again. |
 | teacher.homework_create.group_create_title | Make a group |
 | teacher.homework_create.group_empty_name | Give the group a name. |
+| teacher.homework_create.group_name_taken | You already have a group with this name for this subject. Choose another name. |
 | teacher.homework_create.group_saved | The group is saved. |
 | teacher.homework_create.no_permission | This is not available. |
 
@@ -369,6 +371,7 @@ Why tell the sender: admins can read all chats, and people should know that. Tel
 | student.homework.submit_button | Hand in |
 | student.homework.submit_disabled_no_files | Add at least one file before you hand in. |
 | student.homework.submit_confirm | Hand in this work? You are handing in {count} files. Once you hand in, you cannot change it. Only your teacher can send it back to you. |
+| student.homework.submit_confirm_one | Hand in this work? You are handing in 1 file. Once you hand in, you cannot change it. Only your teacher can send it back to you. |
 | student.homework.submit_confirm_late | The deadline was {deadline}. You can still hand in, but your work will be marked as late. Once you hand in, you cannot change it. Only your teacher can send it back to you. |
 | student.homework.submit_confirm_yes | Yes, hand in |
 | student.homework.submit_confirm_no | Go back |
@@ -443,11 +446,11 @@ Every code raised by the database functions that a person can meet, and the key 
 | Code | Raised by | Key |
 |---|---|---|
 | not_found | every function | common.not_available |
-| already_published | publish_homework | teacher.homework_create.error_already_published |
+| already_published | publish_homework, save_homework | teacher.homework_create.error_already_published |
 | incomplete | publish_homework | teacher.homework_create.error_incomplete |
 | deadline_past | publish_homework | teacher.homework_create.deadline_past |
 | deadline_past | return_submission | teacher.evaluation.return_deadline_past |
-| target_not_assigned | publish_homework | teacher.homework_create.error_unassigned |
+| target_not_assigned | publish_homework, save_homework | teacher.homework_create.error_unassigned |
 | no_recipients | publish_homework | teacher.homework_create.error_no_recipients |
 | already_submitted | submit_submission | student.homework.submit_error_already |
 | no_files | submit_submission | student.homework.submit_disabled_no_files |
@@ -475,7 +478,8 @@ Every code raised by the database functions that a person can meet, and the key 
 | file_type | prepare_upload, file checks | error.file_type (or the screen's own, such as student.homework.file_error_type) |
 | photo_location | file checks | error.photo_location |
 | file_too_large | prepare_upload, file checks | error.file_too_large (or student.homework.file_error_too_large) |
-| rate_limited | prepare_upload, chat | error.rate_limited |
+| rate_limited | prepare_upload, count_file_check, chat | error.rate_limited |
+| upload_limit | prepare_upload | error.upload_limit |
 | archived | adding an assignment to an archived class, section or subject | admin.classes.error_archived |
 | in_use | archiving a class, section or subject | admin.classes.error_in_use |
 | email_change_refused | changing a login email | admin.users.email_change_refused |

@@ -329,8 +329,9 @@ Here, "assigned teacher" is the homework's author. Below, `h` is the homework.
 Granted to `authenticated`: select, insert, delete.
 
 - **M-homework_targets-05** Exactly one of `class_id`, `group_id` and `student_id` is set, and `section_id` only with `class_id`. No column is updated: to change a target, delete it and insert another.
-- **M-homework_targets-06** A target that names an unassigned student and one that names a made-up id fail the same way: `42501`.
+- **M-homework_targets-06** A target that names an unassigned student and one that names a made-up id fail the same way: `42501`. `save_homework` answers `target_not_assigned` for both.
 - **M-homework_targets-07** Students never read this table. `homework_recipients` tells them what is theirs.
+- **M-homework_targets-08** A teacher can't see a target that names a student who has left them, so they can't delete it directly either. Saving the draft again removes it (M-function-49).
 
 ### homework_recipients
 
@@ -633,10 +634,10 @@ The three buckets share one table, `storage.objects`. No user token can touch it
 - **M-storage-01** `storage.objects` has no policy for `authenticated` or `anon`. Selecting gives zero rows, inserting gives `42501`, updating gives zero rows, for every role, admins included, in all three buckets.
 - **M-storage-02** So these Storage calls all fail with a user token: list, download, info, create a signed link, create a signed upload link, upload, replace, move, copy and remove.
 - **M-storage-03** **Download link:** the server first selects the file's row (`homework`, `submission_files` or `messages`) as the user. No row, no link. The link lasts 60 seconds.
-- **M-storage-04** **Upload link:** the server signs only the path that `prepare_upload` has just returned for that user, with overwriting off. Its kinds are `homework_pdf`, `submission_file` and `chat_attachment`. Supabase fixes its life at 2 hours.
+- **M-storage-04** **Upload link:** the server signs only the path that `prepare_upload` has just returned for that user, with overwriting off. Its kinds are `homework_pdf`, `submission_file` and `chat_attachment`. Supabase fixes its life at 2 hours. "Overwriting off" holds only for a plain upload: a resumable one with the same link replaces the stored file and keeps its id. M-storage-16 is what protects a linked file.
 - **M-storage-06** The server takes the user's id from the verified session, never from the request body.
 - **M-storage-07** `storage.buckets`: select, insert, update and delete are "no" for every role. All three buckets are private, with a size limit of 20 MB and their own allowed types.
-- **M-storage-08** **File check.** After an upload, the server reads the object's id first, then its details and content. It refuses the file at the first problem, in this order: size over the limit (`file_too_large`); a cache time that isn't `no-cache`, `no-store` or one `max-age` of 60 or less (`cache_time`); first bytes that aren't an allowed type, or don't match the stored type (`file_type`); a JPG or PNG with a location in its EXIF or XMP data, or with extra data after the end of the image (`photo_location`), or whose data can't be read (`file_type`).
+- **M-storage-08** **File check.** After an upload, the server moves the object (M-storage-16). Then it reads the object's id first, then its details and content. It refuses the file at the first problem, in this order: size over the limit (`file_too_large`); a cache time that isn't `no-cache`, `no-store` or one `max-age` of 60 or less (`cache_time`); first bytes that aren't an allowed type, or don't match the stored type exactly, or a file stored packed, such as with gzip (`file_type`); a JPG or PNG with a location in its EXIF or XMP data, or with extra data after the end of the image (`photo_location`), or whose data can't be read (`file_type`). Each check is counted first (`count_file_check`).
 - **M-storage-09** If the check passes, the server calls `attach_homework_pdf`, `attach_submission_file` or `send_attachment` with the id of the object it checked. That function checks the user's rights, the state, the path, the age and the object id again.
 - **M-storage-10** **Swapped object:** if the object now at the path has another id, the attach function gives `file_changed` and links nothing.
 - **M-storage-11** **Old object:** an object stored more than 12 hours ago can't be linked (`file_missing`).
@@ -644,6 +645,7 @@ The three buckets share one table, `storage.objects`. No user token can touch it
 - **M-storage-13** **A failed upload is left alone.** The server never deletes an object because of a path the browser sent. It deletes only an object whose path came from a row that was just deleted, replaced or erased, or from `unlinked_files`.
 - **M-storage-14** Attaching a path that is already linked to the same draft reports success and changes nothing.
 - **M-storage-15** The app uploads with a cache time of 0.
+- **M-storage-16** **Only a moved file is linked.** `prepare_upload` gives names with a version 4 uuid. Before the check, the server moves the object to a name with a version 8 uuid in the same folder. The three attach functions refuse any other name with `not_found`, so a file that an upload link can reach is never linked (C48).
 
 ### Bucket: homework-pdfs
 
@@ -742,6 +744,11 @@ Granted: Supabase's own grants on `storage.objects`. Direct access is refused as
 | M-function-27 | `report_performance(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
 | M-function-28 | `report_teacher_evaluation(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
 | M-function-29 | `report_activity(from, to, class, subject, teacher)` | yes | no | no | no | no | no | no |
+| M-function-49 | `save_homework(subject, title, targets, homework, instructions, deadline, max_marks)` | no | yes: the caller is the author, or there is no id yet; and `teaches_subject(subject)` | no | no | no | no | no |
+| M-function-50 | `count_homework_audience(homework)` | no | yes: the caller is the author and it is a draft | no | no | no | no | no |
+| M-function-51 | `my_students()` | no | yes | yes: their own students | no | no | no | no |
+| M-function-52 | `my_homework_counts()` | no | yes | yes: their own homework | no | no | no | no |
+| M-function-53 | `count_file_check()` | yes | yes | yes | yes | yes | no | no |
 
 What each one does, and the errors an allowed caller can get:
 
@@ -768,7 +775,7 @@ What each one does, and the errors an allowed caller can get:
 | M-function-19 `hide_message` | Writes the original text, attachment path, sender and time to `audit_log`, and hides the message, in one transaction. If it is already hidden, changes nothing | `reason_required` |
 | M-function-20 `review_flag` | Marks the flag as cleared | `already_reviewed` |
 | M-function-21 `erase_content` | For a message or a submitted file: removes the content from its row **and** from every `audit_log` copy, and records who, when and why. The server deletes the stored file first | `reason_required` |
-| M-function-22 `prepare_upload` | Checks limits and rate (60 in 10 minutes). Returns the bucket and a new path, which the caller can't choose | `wrong_state`, `file_type`, `file_too_large`, `too_many_files`, `rate_limited` |
+| M-function-22 `prepare_upload` | Checks limits and rate (60 in 10 minutes, and 150 in 24 hours). Returns the bucket and a new path, which the caller can't choose | `wrong_state`, `file_type`, `file_too_large`, `too_many_files`, `rate_limited`, `upload_limit` |
 | M-function-23 `get_upload_limits` | Returns file size, file count and types. No other setting | none |
 | M-function-24 `log_admin_event` | Writes an audit entry for `user.invite_sent` or `report.exported`. `details` holds ids and report filters only, as in M-audit_log-09 | `bad_action` for any other action, key or kind of value |
 | M-function-25 `report_homework_status` | Per homework: recipients, submitted, overdue, evaluated, returned, alerts. No phone, email or address column. The CSV export uses the same function | none |
@@ -776,6 +783,11 @@ What each one does, and the errors an allowed caller can get:
 | M-function-27 `report_performance` | Results per student and subject. No phone, email or address column. The CSV export uses the same function | none |
 | M-function-28 `report_teacher_evaluation` | Marking done and waiting, per teacher. No phone, email or address column. The CSV export uses the same function | none |
 | M-function-29 `report_activity` | Last sign-in and counts, per user. No phone, email or address column. The CSV export uses the same function | none |
+| M-function-49 `save_homework` | In one transaction: creates a draft, or changes the caller's own, and replaces **all** its targets, including one that names a student the caller can no longer see. Each target must pass `may_target`. Returns the id. A teacher without an id who teaches the subject gets a new draft of their own | `already_published`, `target_not_assigned` (the same for someone else's student and a made-up id; nothing is saved) |
+| M-function-50 `count_homework_audience` | Returns how many students `publish_homework` would reach now, from the same list. Only the number | none |
+| M-function-51 `my_students` | Returns a student id and a subject id for each student and subject the caller teaches now (`teaches`). No name or contact detail | none |
+| M-function-52 `my_homework_counts` | For each homework the caller wrote or is now responsible for: how many students, handed in, waiting for marking and late, and whether a deadline is still ahead. Counts only the caller's own students now, and never says that a draft answer exists | none |
+| M-function-53 `count_file_check` | Counts one file check for the caller. The server calls it before it reads an uploaded file. At most 60 in 10 minutes | `rate_limited` |
 
 ### Server-only functions
 
@@ -1068,17 +1080,17 @@ Storage checks permission when a link is created, not when it is used. A single 
 | M-links-01 | A download link, after transfer, hiding, suspension or deactivation | It may work for up to 60 seconds after it was issued. After that it fails, and no new one is given. A cached copy may add up to 60 seconds. To be tested on the hosted project (C31) | API |
 | M-links-02 | A download link, after erasure | It fails, because the object is deleted. A cached copy can take up to a minute to clear | API |
 | M-links-03 | An upload link, used after the student has submitted | The upload may succeed for up to 2 hours. `attach_submission_file` gives `wrong_state`, and the file appears to nobody | API |
-| M-links-04 | An upload link, used a second time for the same path | Refused, because the object exists and overwriting is off | API |
+| M-links-04 | An upload link, used again for the same path, as a plain or a resumable upload, before or after the work is handed in | Storage may accept it, and the file lands at the upload path. The linked file was moved away, so it doesn't change. The new one can't be linked: the attach function gives `not_found` | DB and API |
 | M-links-05 | An upload link, used after the user was suspended or the pair ended | The upload may succeed, but the attach function refuses, so nobody sees the file | API |
 | M-links-06 | A path in someone else's folder, sent to the server as "uploaded" | The attach function gives `not_found` | DB |
-| M-links-07 | **Swapped object:** the server has checked an object, then it is removed and another is uploaded to the same path before the attach function runs | `file_changed`, and nothing is linked | DB and API |
+| M-links-07 | **Swapped object:** the server has checked an object, then another object takes its place before the attach function runs | `file_changed`, and nothing is linked | DB and API |
 | M-links-08 | An upload **more than 12 hours old** that was never linked | `file_missing` from all three attach functions. At 11 hours it is accepted | DB |
 | M-links-09 | The same path sent twice for the same draft | The second call reports success and changes nothing, whatever the object's age | DB |
 | M-links-10 | The path of a file that is already part of a submitted answer, sent again by its owner | `wrong_state`. The row and the object are untouched | DB and API |
 | M-links-11 | A file that fails the file check | Its code from M-storage-08. Nothing is linked, and the object isn't deleted at once | API |
 | M-links-12 | `unlinked_files`: an object with no row, 25 hours old and 23 hours old | The first is listed, the second isn't | DB |
 | M-links-13 | `unlinked_files`: an object 25 hours old that a draft, an answer, a homework or a message links to, then the same one erased | Not listed, then listed if it still exists | DB |
-| M-links-14 | A file row removed from a draft, or a homework PDF replaced | The object is still there afterwards. A second upload to the same path with the old link is refused, because overwriting is off | API |
+| M-links-14 | A file row removed from a draft, or a homework PDF replaced | The object is still there afterwards. A second upload with the old link lands at the upload path, and can't be linked (M-links-04) | API |
 | M-links-15 | A JPG or PNG with extra data after the end of the image | `photo_location`. Nothing is linked | API |
 | M-links-16 | `send_attachment` twice with the same message id, sender and conversation | Both report success. One message is stored | DB |
 
@@ -1177,7 +1189,7 @@ The lead decided these on 13 Dec 2026, and `design.md` was changed to match. The
 | D-06 | Photo location checked only in the browser | Accepted: the server refuses it (C32) |
 | D-07 | Users changing their own login email | Accepted: refused without an approval (C33). Still to be proven in task 1.1 |
 | D-08 | Free text in the audit log | Accepted: two actions, fixed keys (C34) |
-| D-09 | File swapped between check and link | Accepted: the object's id is compared (C35). See O-10 for what is left |
+| D-09 | File swapped between check and link, or after it | Accepted: the server moves the file out of reach of its upload link first (C48), and compares the object's id while linking (C35). See O-10 for what is left |
 | D-10 | Teachers reading ended assignments | Accepted: current rows only (C36) |
 | D-11 | Any admin can make another admin | Not changed. Accepted risk, with an audit entry only (C21) |
 | D-12 | Marks corrected without the student knowing | `corrected_at` is added and shown to the student, with no new notification (C11) |
