@@ -5,14 +5,10 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // The secret key skips every row policy, so only these modules may use it (design.md 5.3, R17.5).
+  // The secret key skips every row policy, so only these modules may use it (.kiro/specs/messaging-app/design.md 1.2, R14.5).
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: [
-      "src/features/{users,auth,whatsapp,files}/**",
-      "src/features/reminders/**",
-      "src/app/api/jobs/**",
-    ],
+    ignores: ["src/features/{users,auth,files,push}/**", "src/app/api/jobs/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -20,7 +16,7 @@ const eslintConfig = defineConfig([
           patterns: [
             {
               group: ["**/supabase/admin", "**/supabase/auth"],
-              message: "The secret key skips every row policy. Only the modules in design.md 5.3 may use it.",
+              message: "The secret key skips every row policy. Only the modules in design.md 1.2 may use it.",
             },
           ],
         },

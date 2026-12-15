@@ -16,7 +16,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 | Task | Result |
 |---|---|
 | A.1 Login proposal | `docs/client/login-proposal.md`, also a private page for the owner to share |
-| A.2 Repo | Tag `homework-phase-2`; CLAUDE.md, decisions, progress updated; old specs, copy and matrix marked superseded. The stopped alert queue is on branch `homework-phase-3-alerts`. **Still to do:** rewrite the conventions skill (a note at its top says what still applies) |
+| A.2 Repo | Tag `homework-phase-2`; CLAUDE.md, decisions, progress updated; old specs, copy and matrix marked superseded. The stopped alert queue is on branch `homework-phase-3-alerts`. Conventions skill rewritten for the messaging app on 15 Dec 2026, with times in the viewer's zone (`<LocalTime>`) |
 | A.3 Specs | `.kiro/specs/messaging-app/`: 213 requirements in 15 modules, choices MC1–MC56, every requirement mapped to a task |
 | A.4 Matrix | `docs/rls-matrix.md`: 57 objects × 11 actors, 1,254 cells, 76 attacks; open only MO-01 (archived groups), MO-17 (groups of two), MO-19 (rechecked in B.2) |
 | A.5 Wireframes | `docs/wireframes/messaging/`: 9 screens, 107 states, checked at 375–1280 px |
