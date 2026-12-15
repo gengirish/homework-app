@@ -2,6 +2,8 @@
 
 **Settled on 13 Dec 2026:** this is the client's own separate app, built from scratch with no code from other projects.
 
+**Changed by the owner on 15 Dec 2026:** other projects' skill and agent files (`.claude/skills/`, `.claude/agents/`) may be read and adapted, to build faster. They are process notes, not app code. Their app code, keys, environment files and client data stay off limits, and adapted files must not carry another project's names, URLs or keys. Adapted the same day: `.claude/agents/reviewer.md`, `.claude/skills/systematic-debugging` and Supabase's MIT-licensed `.claude/skills/postgres-best-practices`. Looked at and left out: other projects' Playwright, accessibility, CI, Next.js and deployment skills (written for those apps, or already covered by `homework-app-conventions`, `ci.yml` and the Next.js docs in `node_modules`).
+
 **Replanned on 15 Dec 2026:** after the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product is a group messaging app, not the homework app. Decisions M1–M18 replace D1–D12. Agents: build to these and don't ask again. If an answer changes, update this file first.
 
 ## Decided by the client at the meeting (15 Dec 2026)
