@@ -1,5 +1,7 @@
 # Permission matrix
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 Task 0.3. Draft for Gate 0, written 13 Dec 2026. Every permission in the app, for the person who writes the policies and for the separate agent who writes the tests. Neither needs the other's work.
 
 `docs/decisions.md`, `PLAN.md` and the PDF build plan are the sources, in that order. Names and behaviour follow `.kiro/specs/homework-app/design.md`, including its choices C1 to C42. This document decides who can do what. `design.md` refers to the points D-01 to D-13 and O-01 to O-09. Section 10 says how each was decided, and section 11 holds what is still open.

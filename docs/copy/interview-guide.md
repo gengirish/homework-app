@@ -1,5 +1,7 @@
 # Interview guide: showing the wireframes
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 For one teacher and two students. About 15 minutes each. You can run the teacher and the two students on separate days. Open the wireframes in `docs/wireframes/` on a phone, at the width the person would really use.
 
 ## Before you start

@@ -1,10 +1,25 @@
 # Progress
 
+## Replanned, 15 Dec 2026
+
+After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product is a **group messaging app**. `PLAN.md` now has phases A–D (launch by 6 Jan 2027) and `docs/decisions.md` has M1–M18. The homework phases 2–5 have stopped: the gate 2 phone test is no longer needed. Section 3 of `PLAN.md` lists what is kept, reworked and removed.
+
+| Phase | Gate | State | Date |
+|---|---|---|---|
+| A. Scope | A: client signs off scope, login approach and wireframes | **Next.** Login proposal and quotation due to the client 16 Dec | – |
+| B. Foundation | B | Not started | – |
+| C. Messaging | C | Not started | – |
+| D. Pilot and launch | D | Not started | – |
+
+Everything below this line is the record of the homework app, kept because most of it is reused.
+
+## Homework app phases (stopped)
+
 | Phase | Gate | State | Date |
 |---|---|---|---|
 | 0. Specs | 0: owner approves scope, wireframes and RLS matrix | Done. Approved by the owner | 14 Dec 2026 |
 | 1. Foundation | 1 | Done. The three gate conditions are met. CI has still never run (GitHub billing) | 14 Dec 2026 |
-| 2. Homework loop | 2 | **Online, waiting for the phone test.** Pull request 2 (`phase-2` into `main`) | Online 15 Dec 2026 |
+| 2. Homework loop | 2 | Online; phone test dropped at the replan. Pull request 2 (`phase-2` into `main`) merged | Online 15 Dec 2026 |
 
 ## Phase 0
 

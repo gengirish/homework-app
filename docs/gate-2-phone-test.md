@@ -1,5 +1,7 @@
 # Gate 2: phone test
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 About 20 minutes. You need a computer for the teacher, and an Android phone and an iPhone for the student. Use only the test accounts and invented work. Pick a teacher and a student who is assigned to that teacher.
 
 Write "pass" or what you saw next to each step. A screenshot of anything odd helps.

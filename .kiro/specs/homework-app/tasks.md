@@ -1,5 +1,7 @@
 # Tasks: homework app
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 Status: draft for Gate 0, 13 Dec 2026. Read with `requirements.md` and `design.md`.
 
 Task ids, agents, owned paths, order and "Done when" are copied word for word from `PLAN.md` section 6. If they ever differ, `PLAN.md` wins. Two columns are added: **Requirements** (what the task must satisfy or prove) and **Spec note**.

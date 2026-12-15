@@ -1,5 +1,7 @@
 # Design: homework app
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 Status: draft for Gate 0, 13 Dec 2026. Requirement ids (R1.1 …) are in `requirements.md`. Choices (C1 …) are in section 12. D-01 to D-13 and O-01 to O-09 are the attacks and open points in `docs/rls-matrix.md`, sections 10 and 11.
 
 This document describes access rules in prose only. `docs/rls-matrix.md` is the authority for who can select, insert, update and delete. The lead writes the SQL and the policies.
