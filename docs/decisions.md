@@ -41,6 +41,12 @@
 | M17 | **Ask the client.** Numbers at launch and by March: students, parents, teachers, groups. Until then, plan for 400 students, 500 parents, 40 teachers and 500 groups | Low: sizing only |
 | M18 | The homework app's phases 2–5 stop. Its code stays in git (tag `homework-phase-2`); phase B removes the homework tables and screens. Hosting runs on the free plans until the client approves costs | Low |
 
+## How M1 is built (task B.1, checked 15 Dec 2026)
+
+Supabase's own phone-and-password sign-in refuses with `phone_provider_disabled` unless the phone provider is turned on, and turning it on also opens Auth's SMS-code endpoints, which we don't want and have no SMS provider for. Checked against the local Auth: an admin can create a user with a phone and password, but that user can't sign in.
+
+**So:** the person types their phone number; our server turns it into the login ID (E.164 digits, plus the letter from M2 if any) and signs in to an Auth email-and-password account whose address is made from that ID on a domain that receives no mail. The phone provider stays off. This keeps the phase 1 sign-in code and its tests (K4, K5, the password trigger). The real phone number lives only in `person_contacts`. Changing someone's number changes their login ID and ends their sessions (as C33/C46 did for emails).
+
 ## Superseded on 15 Dec 2026
 
 D1 (email login) → M1. D2 (teachers make groups) → M4. D3 (marks) and D4 (teacher transfer) → no longer apply. D5 (retention) → M11. D6 and D7 (WhatsApp, Meta) → dropped by M12. D8 → M17. D9 (domain and billing) still open, now under M16. D10 (APK) → the client decided on the web app first. D11 (Resend email) → dropped: no email is sent. D12 → M16.
