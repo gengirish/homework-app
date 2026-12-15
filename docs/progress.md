@@ -46,7 +46,7 @@ Specs and matrix use one set of function names (design.md section 20), checked b
 
 **B.9 findings and what was done**
 
-1. *Medium, open (owner):* anyone can tell whether a phone number has an account: Auth's one-time-code and magic-link calls answer differently for a known login, and a wrong password takes about 0.1 s longer for a known one (K1, MO-19). Email codes and links are on locally, against G-config-02; the CLI can't switch them off, but the database already refuses those sessions (new API test). **Hosted:** turn off "Enable magic links and email OTP" in Auth settings (free; needs the owner's OK to touch the hosted project). The timing difference is Auth's own and stays an accepted K1 risk unless the owner decides otherwise.
+1. *Medium, open (owner):* anyone can tell whether a phone number has an account: Auth's one-time-code and magic-link calls answer differently for a known login, and a wrong password takes about 0.1 s longer for a known one (K1, MO-19). Email codes and links are on locally, against G-config-02; the CLI can't switch them off, but the database already refuses those sessions (new API test). **Hosted: done 15 Dec 2026** (owner switched off "Enable magic links and email OTP"). Checked from outside: a code request for the confirmed lead login now gets `email_provider_disabled` (HTTP 422), and password sign-in still answers `invalid_credentials` for a wrong password. The timing difference is Auth's own and stays an accepted K1 risk unless the owner decides otherwise.
 2. *Medium, partly fixed:* the lockout (10 failures in 15 minutes per login) lives only in our server, so a direct call to Auth with the public key bypasses it, leaving Auth's 30 tries per 5 minutes per IP. Fixed: the own-password change now counts wrong current passwords and respects the lockout. **Open (owner):** Supabase's password-verification hook would enforce it inside Auth, but needs the Team plan (paid); a CAPTCHA on Auth (Turnstile, free) is the other option, at some friction for families.
 3. *Low, fixed:* the push spike's unauthenticated send route, `spike-sw.js` and the proxy matcher entries were on this branch; removed. Production still serves them until the next deploy.
 4. *Low, follow-up C.3/C.4:* the contact flagger misses spelled-out and non-Latin digits, and push previews show the first line. Fix with C.3: broaden `contact_reasons` across Unicode digit classes, or show no message text in pushes.
@@ -183,7 +183,7 @@ Everything below this line is the record of the homework app, kept because most 
 
 ## To set on the hosted project (not in `config.toml`)
 
-- Turn off "Enable magic links and email OTP" in Auth's email provider (B.9, MO-19). Password sign-in is not affected.
+- ~~Turn off "Enable magic links and email OTP" in Auth's email provider (B.9, MO-19).~~ Done 15 Dec 2026 and checked; password sign-in still works.
 - Turn on Auth "IP address forwarding". Without it, the whole school shares one sign-in limit (30 tries in 5 minutes).
 - Copy the three email templates (needs our own mail sender). The link lifetime and sign-up settings are done.
 - Turn off Realtime "Allow public access". Leave only `public` among the exposed schemas.
