@@ -7,7 +7,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 | Phase | Gate | State | Date |
 |---|---|---|---|
 | A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
-| B. Foundation | B | In progress: B.1–B.4 done | 15 Dec 2026 |
+| B. Foundation | B | In progress: B.1–B.8 done; B.9 review running | 15 Dec 2026 |
 | C. Messaging | C | Not started | – |
 | D. Pilot and launch | D | Not started | – |
 
@@ -37,6 +37,15 @@ Specs and matrix use one set of function names (design.md section 20), checked b
 | B.2 Schema, policies, functions | `081bdc1`. Nine migrations replace the homework schema; `db reset` and `db lint` clean; objects match design.md section 20. Differences from the specs: push endpoints must be on the FCM, Mozilla, Apple or WNS hosts with no port; `record_push_result` takes a fifth argument, the subscription ids that worked; `erase_content` is not built (phase D, if the client asks) |
 | B.3 Seed | `081bdc1`. 17 invented people, 4 groups, 11 messages, one flagged and hidden; smoke-tested over the REST API for each role |
 | B.4 Contracts and routing | `f5a7fe8`. Homework code removed; types, copy (741 keys), contracts, session, shell and proxy rebuilt. Type-check, lint, 149 unit tests and build pass. Login IDs use `isPossible()`, because `isValid()` refuses the reserved +44 7700 900xxx range |
+| A.2 Conventions skill | `ae8b4af`. Rewritten for the messaging app; times in the viewer's zone through `<LocalTime>` |
+| B.5 Database and API tests | `8e6cb78`. 927 pgTAP assertions from the matrix (10 to-do for `erase_content`, P1) and 56 API tests. The lead's run found a harness bug (a function in the select list was never evaluated) and one database bug: `my_account` answered a token whose session had ended; fixed in migration `20261216201000` |
+| B.6 Sign-in and profile | `a537a1e`. Phone and password, one message for a wrong number or password, failures counted per HMAC of the login ID, paused shown only after the right password, own password change. App name "Class Chat" until the client gives one |
+| B.7 Admin people | `6ab091d`. Create, edit, login change, reset, status, lead, parent links; only leads manage admins; a number search never reaches the address bar |
+| B.8 Admin groups | `d4bcaf1`. Groups, members (linked parents offered on add and remove), archive, restore, subject and class labels. A label's archive time now comes from the database clock |
+
+**Full check, 15 Dec 2026, on `8e6cb78`:** typecheck, lint, 226 unit tests, 56 API tests, db reset, db lint, 927 pgTAP assertions, build and 36 browser tests at phone and desktop size pass.
+
+**Follow-ups noted at the merges:** texts the builders wrote inline need copy keys (people, groups and profile screens); `archive` and `search` icons; the admin "Open" chat link and the flag badge on the groups list wait for phase C; the generated types show `login_suffix` and `email` as never null; Realtime drops the first broadcast after a database restart, so the chat screen must refetch on reconnect (C.2).
 
 **Push spike, 15 Dec 2026** (PR #4, tested by the owner on a real Android phone in Chrome and a real iPhone as a home-screen app on iOS 16.4+, against the production spike page): a notification sent while the phone was locked arrived on the lock screen of both; both showed the number on the app icon (`setAppBadge`, from the page and from the service worker on push). This lowers the risk for C.3 and covers half of Gate C's phone condition; Gate C still needs the real C.3 build to pass the same test. PR #4 lists the gotchas and the code to reuse. **Before the pilot:** remove the spike (`src/app/spike-push`, `spike-sw.js`, the proxy matcher entries) and set `VAPID_*` as project environment variables (C.3/D.1); today production serves the public spike routes and the VAPID keys are on that one deployment only.
 
