@@ -181,7 +181,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R5.19 | THE SYSTEM SHALL show message times and the day headings "Today", "Yesterday" and dates in the device time zone (M13, MC47). |
 | R5.20 | THE SYSTEM SHALL show message text as plain text: links, phone numbers and emails SHALL NOT become tappable (MC28). |
 | R5.21 | WHEN the group screen is shown at 375 px, THE SYSTEM SHALL wrap long words and messages without sideways scrolling, and SHALL keep the message box visible above the phone's keyboard. |
-| R5.22 | WHEN a member's own message has been flagged (R9), THE SYSTEM SHALL show them a calm note under it, and SHALL show nothing to anyone else except admins. |
+| R5.22 | WHEN a member's own message has been flagged (R9), THE SYSTEM SHALL NOT tell them or any other member; only admins see flags. Members are told instead, up front, that admins can read every group (R5.13, R7.1, MC53). |
 
 ## R6. Photos and PDFs (P0)
 
@@ -255,7 +255,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R9.6 | THE SYSTEM SHALL flag 6 or more number words in a row, in English or in Hindi (Devanagari or Latin letters). |
 | R9.7 | THE SYSTEM SHALL flag phrases that invite contact outside the app, such as "WhatsApp me", "call me", "text me", "message me on", "my number", "DM me", "add me on" and "mera number", ignoring case (MC42). |
 | R9.8 | THE SYSTEM SHALL NOT flag ordinary class text such as "18/20", "14-12-2026", "questions 1 to 15 on page 204", "paper 0625/42", "class at 4:30 pm" or "call the register". |
-| R9.9 | WHEN a message is flagged, THE SYSTEM SHALL tell the sender in a calm note (R5.22), and SHALL NOT tell other members. |
+| R9.9 | WHEN a message is flagged, THE SYSTEM SHALL tell no one but admins: not the sender and not other members, by no screen, function, live event or push (R5.22, MC53). |
 | R9.10 | WHEN a flagged or unflagged message has a file, THE SYSTEM SHALL mark it in the admin views as "File not checked", because the flag can't read text inside photos or PDFs. |
 | R9.11 | WHEN a flagged message is announced by push, THE SYSTEM SHALL show only "New message", with no sender name and no text (MC36). |
 | R9.12 | THE SYSTEM SHALL keep every pattern in one database function, tested with a table of examples that must and must not be flagged. |

@@ -214,7 +214,7 @@ Unique (`group_id`, `person_id`) where `removed_at is null`. Indexes: (`person_i
 | `client_id` | uuid | no | – | Made by the sending device. Unique with `sender_id`, so a retry stores the message once and nobody can collide with another person's key (MC52) |
 | `body` | text | yes | – | Check 1–2,000 after trimming |
 | `attachment_path` | text | yes | – | Unique |
-| `attachment_mime` | text | yes | – | Check in (`application/pdf`, `image/jpeg`, `image/png`) |
+| `attachment_mime` | text | yes | – | Check in (`application/pdf`, `image/jpeg`, `image/png`). The kind shown (photo or PDF) comes from this; there is no separate kind column (MC55) |
 | `attachment_size` | integer | yes | – | Check 1–10,485,760 |
 | `hidden_at` | timestamptz | yes | – | |
 | `hidden_by` | uuid | yes | – | FK `profiles` |
@@ -235,7 +235,7 @@ Checks: `body` or `attachment_path` is set, unless erased; the three attachment 
 | `reviewed_by` | uuid | yes | – | FK `profiles` |
 | `outcome` | flag_outcome | yes | – | |
 
-Index (`created_at`) where `reviewed_at is null`. In its own table because RLS hides rows, not columns (C23).
+Index (`created_at`) where `reviewed_at is null`. In its own table because RLS hides rows, not columns (C23). Only admins read it; no member, the sender included, is ever told a message was flagged (MC53).
 
 ### 4.5 Push
 
@@ -272,7 +272,7 @@ Unique (`message_id`, `recipient_id`). Indexes: (`created_at`) where `status = '
 
 **`audit_log`**: kept as built (`id` identity, `actor_id`, `action`, `entity`, `entity_id`, `before`, `after`, `reason`, `at`, `erased_at`). Admins read; nobody updates or deletes (R13.2).
 
-**`private.rate_events`**: kept. Kinds now: `upload`, `file_check`, `sign_in_fail` (MC9). The sweep deletes rows older than a day.
+**`private.rate_events`**: kept. Kinds now: `upload`, `file_check`, `sign_in_fail` (MC9) and `message`, the chat limit of 20 a minute (MC54). The sweep deletes rows older than a day.
 
 **`private.approved_password_changes`**: kept, with an `approved_by` column (section 6).
 
@@ -403,7 +403,7 @@ The screen offers the linked parents of each picked student, ticked by default, 
 | | |
 |---|---|
 | Caller | Admin |
-| Effects | Sets `archived_at = now()`, `archived_by`. Audit `group.archived`. Members' reads and sends fail with `not_found` from then on; an open screen finds out at its next read (section 8). Already archived: no change |
+| Effects | Sets `archived_at = now()`, `archived_by`. Audit `group.archived`. Members' reads and sends fail with `not_found` from then on; an open screen finds out at its next read (section 8). Already archived: no change, no error, no audit entry (MC56) |
 | Errors | `not_found` |
 
 **`restore_group(p_group_id uuid)`**
@@ -412,7 +412,7 @@ The screen offers the linked parents of each picked student, ticked by default, 
 |---|---|
 | Caller | Admin |
 | Checks | No group that isn't archived has the same name |
-| Effects | Clears `archived_at` and `archived_by`. Audit `group.restored`. Members see it again with its whole history. Not archived: no change |
+| Effects | Clears `archived_at` and `archived_by`. Audit `group.restored`. Members see it again with its whole history. Not archived: no change, no error, no audit entry (MC56) |
 | Errors | `not_found`, `name_taken` |
 
 There is no delete function and no delete grant (R3.13).
@@ -425,7 +425,7 @@ There is no delete function and no delete grant (R3.13).
 |---|---|
 | Caller | A member (`in_group`) or an admin |
 | Checks | Group row locked; not archived. Body 1–2,000 after trimming. If a message with the same `client_id` from the same sender exists: same group means a retry, so it returns that row's id and time and stores nothing; another group gives `wrong_state` (MC52) |
-| Effects | Inserts the message with a new id, `client_id`, `sender_id = auth.uid()` and `created_at = now()`. Triggers then: check the rate (20 a minute), run the contact check (section 11), set `groups.last_message_at`, queue pushes (section 9), broadcast `message_created` |
+| Effects | Inserts the message with a new id, `client_id`, `sender_id = auth.uid()` and `created_at = now()`. Triggers then: check the rate (20 a minute, counted in `rate_events` as `message`, MC54), run the contact check (section 11), set `groups.last_message_at`, queue pushes (section 9), broadcast `message_created` |
 | Errors | `not_found` (members, archived group included), `group_archived` (admins only), `invalid_value`, `rate_limited`, `wrong_state` |
 
 There is no time argument, and no other way to insert (rule 5, R5.5).
@@ -453,12 +453,12 @@ There is no time argument, and no other way to insert (rule 5, R5.5).
 | Returns | One row per group the caller is a current member of that isn't archived, newest `last_message_at` first. `last_preview` is the first line of the last message cut at 80 characters, or `Photo`, `PDF`, `Removed by admin`. `unread_count` counts messages from others, not hidden or erased, with `created_at > last_read_at`, up to 100 (the screen shows "99+", MC27) |
 | Errors | `not_found` (not active) |
 
-**`group_messages(p_group_id uuid, p_before timestamptz default null, p_after timestamptz default null, p_limit int default 50)` → table (`id`, `created_at`, `sender_id`, `sender_name`, `sender_label`, `is_mine`, `body`, `attachment_mime`, `attachment_size`, `is_hidden`, `flagged_for_me`)**
+**`group_messages(p_group_id uuid, p_before timestamptz default null, p_after timestamptz default null, p_limit int default 50)` → table (`id`, `created_at`, `sender_id`, `sender_name`, `sender_label`, `is_mine`, `body`, `attachment_mime`, `attachment_size`, `is_hidden`)**
 
 | | |
 |---|---|
 | Caller | Anyone for whom `may_read_group` is true |
-| Returns | Up to 50 messages (at most 100) before or after the given time, ordered by `created_at`, `id`. For members, a hidden or erased message comes back with `is_hidden = true` and `body`, `attachment_mime` and `attachment_size` null. `sender_name` and `sender_label` come for every sender, including people no longer in the group (MC23). `flagged_for_me` is true only on the caller's own flagged messages (C23). For admins, use the admin history query instead, which includes hidden originals |
+| Returns | Up to 50 messages (at most 100) before or after the given time, ordered by `created_at`, `id`. For members, a hidden or erased message comes back with `is_hidden = true` and `body`, `attachment_mime` and `attachment_size` null. `sender_name` and `sender_label` come for every sender, including people no longer in the group (MC23). For admins, use the admin history query instead, which includes hidden originals |
 | Errors | `not_found` |
 
 Replaces `removed_messages` and `my_flagged_messages` (MC22). The attachment path is not returned; the file is opened by message id (section 10.3).
@@ -754,14 +754,14 @@ The plan and decisions left these open. Each can be overruled; the last column s
 | MC13 | Which name do members see? | `display_name` (set by admins, such as "Ms Asha Rao" or "Riya S."), with the label. Admins also see `full_name` | Teachers may not want their full name shown; two Riyas need telling apart | Show full names everywhere |
 | **MC14** | Are admins group members? | No. They read and post in any group from the admin area, labelled Admin, and get no push and no unread counts. Decided by the lead, 15 Dec 2026. (ruling 6; overrules matrix MO-03) | M14 and M15; 500 groups would flood six phones with pushes | Let an admin join chosen groups as a member, with push |
 | MC15 | How are memberships kept? | One row per stay. Re-adding makes a new row. The read point starts at the time of adding | History of who was in when; a new member shouldn't open to 500 unread | Reuse one row per person |
-| MC16 | How do linked parents follow a student? | On add, linked parents are offered ticked. On remove, parents with no other child still in the group are offered | M4; removing a student usually means the family is done with that group | Never touch parents automatically |
+| MC16 | How do linked parents follow a student? | On add, linked parents are offered ticked. On remove, parents with no other child still in the group are offered, ticked. Decided by the lead, 15 Dec 2026. (overrules matrix MO-05) | M4; removing a student usually means the family is done with that group | Never touch parents automatically |
 | **MC17** | Can members read an archived group? | No: it disappears and is closed to them until restored. Admins can read, export and remove members; nobody can be added (F5) | M7 says it disappears from members' lists; one rule is simpler | Let members read archived groups but not post |
-| MC18 | What must a group have? | A name of 1–60 characters, unique among groups that aren't archived, a subject and a class. Admins may rename and retag | M4 says groups are tagged by subject and class | Make class optional |
+| MC18 | What must a group have? | A name of 1–60 characters, unique among groups that aren't archived, a subject and a class. Admins may rename and retag. Restoring a group whose name is now taken is refused with `name_taken` (R3.12). Decided by the lead, 15 Dec 2026. for the restore check | M4 says groups are tagged by subject and class | Make class optional |
 | MC19 | How big can a group be? | 200 current members | Bounds push fan-out and the member list; the biggest real group is a class with parents | Raise it |
 | MC20 | What happens to classes and sections? | Classes keep `name` and `academic_year`; sections are dropped; subjects and classes are archived, never deleted, and not while an active group uses them | Groups need only labels; the year tells this year's "Year 10" from next year's | Drop the year |
 | MC21 | How many files per message? | One, with an optional caption | Simplest to check, store, flag and export | Allow up to 10 photos per message |
-| MC22 | How do members read messages? | Through `group_messages`, which returns placeholders for hidden messages, names and labels, and the sender's own flag note | One call; it replaces `removed_messages` and `my_flagged_messages` and solves names of past members | Read `messages` directly and add helper calls |
-| MC23 | Whose names do members see? | `group_people` lists current members who aren't deactivated. Names of past members come only with their old messages | M6: their messages stay under their name, but they shouldn't look present | List past members too |
+| MC22 | How do members read messages? | Through `group_messages`, which returns placeholders for hidden messages, names and labels; nothing about flags (MC53) | One call; it replaces `removed_messages` and `my_flagged_messages` and solves names of past members | Read `messages` directly and add helper calls |
+| MC23 | Whose names do members see? | `group_people` lists current members who aren't deactivated. Names of past members come only with their old messages. Members read no `profiles` rows at all. Decided by the lead, 15 Dec 2026. for no `profiles` rows (overrules the matrix's member column grants) | M6: their messages stay under their name, but they shouldn't look present | List past members too |
 | MC24 | How is a parent labelled? | "Parent of" their linked children who are current members of that group; otherwise "Parent" | Never tells a group the name of a child who isn't in it | Name all linked children |
 | MC25 | Can members see each other's membership rows? | No, only their own. Names come from `group_people`; former members' names on old messages come from `group_messages`. Decided by the lead, 15 Dec 2026. (ruling 6) | Read points would be read receipts, which aren't in the first release | Let members read the rows |
 | MC26 | How does marking as read work? | `mark_read(group, message)` moves the read point to that message's database time, forward only | Using "now" would skip a message that arrives between showing and marking | Mark everything up to now |
@@ -791,6 +791,10 @@ The plan and decisions left these open. Each can be overruled; the last column s
 | MC50 | Whose names win where this spec and the matrix differ? | This spec's names; section 20 lists every final name and what each matrix-only name maps to. Decided by the lead, 15 Dec 2026. (ruling 3) | One name per thing for the builders and the pgTAP tests | Rename to the matrix's names |
 | MC51 | How are login ID and phone stored? | `person_contacts.phone` (not unique) and `login_suffix` (one letter or null), adopted from the matrix. A taken login gives `phone_taken`, checked inside the function, not by a unique index | A unique-index error would print the value it collided with; two columns hold the M2 letter cleanly | One `login_id` column with a unique index |
 | MC52 | How is a resent message recognised? | The browser makes a `client_id` per message; `(sender_id, client_id)` is unique and the server makes the message id. Adopted from the matrix | The browser never picks a primary key; a retry after a lost reply stores nothing twice | Let the browser choose the message id |
+| MC53 | Is the sender told their message was flagged? | No. Only admins see flags; members are told up front that admins can read every group (R5.13, R7.1). `flagged_for_me` and the note are dropped. Decided by the lead, 15 Dec 2026. (matrix G-message_flags-05) | A note teaches people which words the check looks for | Show the sender a calm note |
+| MC54 | How is the chat rate limit counted? | In `private.rate_events`, kind `message`, 20 a minute per person. Decided by the lead, 15 Dec 2026. | One table for every rate limit, swept daily | Count from `messages` directly |
+| MC55 | How is an attachment's kind known? | From `attachment_mime`; no `attachment_kind` column. Decided by the lead, 15 Dec 2026. | One source of truth; nothing to keep in step | Add a kind column |
+| MC56 | What do archiving an archived group and restoring an open one do? | Nothing, and succeed: no error, no audit entry. No `already_archived` or `not_archived` errors. Decided by the lead, 15 Dec 2026. | A double tap or a retry shouldn't show an error | Refuse with an error code |
 
 ---
 
@@ -810,7 +814,7 @@ From `.kiro/specs/homework-app/design.md` section 12. `docs/decisions.md` names 
 | C20 | Yes | People change only their password (and notifications on their device) |
 | C21 | No | Replaced by M3 and MC10: only leads make admins |
 | C22 | No | Sections dropped |
-| C23 | Yes | Flags in their own table; the sender sees a note; other members never |
+| C23 | Partly | Flags stay in their own table. The sender's note is dropped: no member is told (MC53) |
 | C24 | Yes | No original file names |
 | C25 | Yes, adapted | A push may be sent twice rather than never (MC37) |
 | C26–C28 | No | Homework, student contacts, roll numbers |
@@ -923,10 +927,14 @@ Decided by the lead, 15 Dec 2026 (ruling 3, MC50): where this spec and `docs/rls
 
 This spec's other error codes stand where the matrix uses another word for the same refusal; the matrix is aligned to them.
 
-### 20.6 Not reconciled (for the lead)
+### 20.6 Settled by the lead
 
-1. **The sender's flag note.** This spec keeps C23: the sender sees a note on their own flagged message (R5.22, R9.9, `flagged_for_me` in `group_messages`). The matrix (G-message_flags-05) says the sender is never told. One must change.
-2. **Parents ticked on removal.** This spec offers parents with no other child still in the group, ticked (MC16). The matrix (MO-05) leaves them unticked.
-3. **Restoring a group whose name is now taken.** This spec refuses with `name_taken` (R3.12); the matrix has no such check.
-4. **Profile column grants for members.** The matrix grants members `select` on `profiles` columns `id`, `role`, `full_name`, `display_name` through `shares_group` or `sent_in_my_group`. This spec gives members no `profiles` rows at all (ruling 6 as read here); `full_name` stays admin-only (MC13).
-5. **Smaller differences the matrix should take from here:** `rate_events` kinds (`sign_in_fail` here; the matrix adds `message`), the matrix's `attachment_kind` column (here the kind comes from `attachment_mime`), the `already_archived` and `not_archived` errors (here those calls change nothing and succeed), and the matrix's text that B.1 is still open.
+The lead settled every difference left after the first alignment. Decided by the lead, 15 Dec 2026.
+
+1. **Flag notice:** the sender is not told their message was flagged; members are told up front that admins can read every group. C23's note, `flagged_for_me` and the sender part of R9.9 are dropped (MC53, as matrix G-message_flags-05).
+2. **Parents on removal:** offered ticked, as this spec says (MC16; the matrix's MO-05 follows).
+3. **Restore with a taken name:** refused with `name_taken` (R3.12, MC18).
+4. **Members and `profiles`:** members read no `profiles` rows; `shares_group`, `sent_in_my_group` and the member column grants are not used (MC23, MC25).
+5. **Smaller items:** `rate_events` kinds are `upload`, `file_check`, `sign_in_fail` and `message` (MC54); the attachment kind comes from `attachment_mime` (MC55); archiving an archived group and restoring an open one change nothing and succeed (MC56). B.1 is done (MC1).
+
+Nothing is left to reconcile; the matrix is aligned to this section.
