@@ -4,7 +4,7 @@
 
 For: Claude Code. The main session is the **lead**; it delegates to subagents as set out below.
 
-This is the client's own separate app (decided 13 Dec 2026). Don't copy code from, or connect to, any other project on this machine. The old homework plan is in git history (`PLAN.md` at `32915a3`).
+This is the client's own separate app (decided 13 Dec 2026). Don't copy code from, or connect to, any other project on this machine (other projects' skill and agent files may be adapted; see rule 8). The old homework plan is in git history (`PLAN.md` at `32915a3`).
 
 ## How to use this plan
 
@@ -162,7 +162,7 @@ Teachers, students and parents share one area, `app/chat`: a list of their group
 5. **Merge one branch at a time,** running the full checks after each. Open one PR per task.
 6. **Independent review.** Give reviewers the code and the rules, not the lead's opinion of them.
 7. **Two failures, then stop.** If a builder fails the same task twice, the lead takes it over.
-8. **Stay in this repo.** Don't read, copy from or edit other projects on this machine, or use their keys. Open-source packages are fine.
+8. **Stay in this repo.** Don't copy from or edit other projects on this machine, or use their keys. Open-source packages are fine. One exception: you may read and adapt other projects' skill and agent files (`.claude/skills/`, `.claude/agents/`), which are process notes. Never copy their app code, keys, environment files, client data or anything else from them, and remove names, URLs and keys from what you adapt.
 9. **Ask a person first** before anything that touches production, costs money, sends a real message or notification to real people, or deletes data.
 10. **One building session at a time.** Only the lead session builds in this checkout. Before starting work, check the other Claude sessions and `git status`; if another session is building or has uncommitted work, stop and ask the owner. Other sessions only read.
 
