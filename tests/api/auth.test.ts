@@ -1,31 +1,97 @@
-import { afterAll, describe, expect, test } from "vitest";
+import { createHash } from "node:crypto";
 
-import { anonymous, authCall, password, people, publishableKey, server, setPassword, signIn, url } from "./helpers";
+import { describe, expect, test } from "vitest";
 
-const contactEmail = async (id: string) =>
-  (await server.from("student_contacts").select("email").eq("student_id", id).single()).data?.email;
-const approve = (id: string, email: string, actor: string = people.admin.id) =>
-  server.rpc("approve_email_change", { p_actor: actor, p_user_id: id, p_new_email: email });
+import { anonymous, authCall, loginDomain, makeGroup, makePerson, password, people, publishableKey, rest, server, signIn, url } from "./helpers";
 
-describe("accounts exist only when the school makes them", () => {
-  test("M-config-01/02 sign-up and anonymous sign-in are off", async () => {
-    expect((await authCall("POST", "signup", { email: "new@example.com", password })).status).toBe(422);
-    expect((await authCall("POST", "signup", {})).status).toBe(422);
+const decode = (token: string) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()) as Record<string, unknown>;
+
+describe("accounts exist only when the institute makes them", () => {
+  test("MA-55 / G-config-01 sign-up, one-time code, magic link and phone sign-in are refused and create nobody", async () => {
+    const email = `nobody-${Date.now()}@${loginDomain}`;
+    expect((await authCall("POST", "signup", { email, password })).status).toBeGreaterThanOrEqual(400);
+    expect((await authCall("POST", "signup", {})).status).toBeGreaterThanOrEqual(400);
+    expect((await authCall("POST", "signup", { phone: "+447700900999", password })).status).toBeGreaterThanOrEqual(400);
+    expect((await authCall("POST", "otp", { email, create_user: true })).status).toBeGreaterThanOrEqual(400);
+    expect((await authCall("POST", "otp", { phone: "+447700900999" })).status).toBeGreaterThanOrEqual(400);
+    expect((await authCall("POST", "magiclink", { email })).status).toBeGreaterThanOrEqual(400);
+    expect((await authCall("POST", "token?grant_type=password", { phone: "+447700900999", password })).status).toBeGreaterThanOrEqual(400);
+    const listed = await server.auth.admin.listUsers({ perPage: 1000 });
+    expect(listed.data.users.some((u) => u.email === email)).toBe(false);
   });
 
+  test("G-config-02 / B.9 a session from an email code or link gets nothing, even for a real account", async () => {
+    // Local Auth can't switch these off (the hosted project can, and must: MO-19). The database is the
+    // backstop: has_live_session accepts only password sessions.
+    const who = await makePerson("teacher", "Olive Otp");
+    const { groupId } = await makeGroup("Otp group", [who.id]);
+    const link = await server.auth.admin.generateLink({ type: "magiclink", email: who.email });
+    expect(link.error).toBeNull();
+    const verified = await anonymous().auth.verifyOtp({ token_hash: link.data.properties!.hashed_token, type: "magiclink" });
+    expect(verified.error).toBeNull();
+    const token = verified.data.session!.access_token;
+    const methods = (decode(token).amr as { method: string }[]).map((m) => m.method);
+    expect(methods).not.toContain("password");
+    const messages = await rest(`rpc/group_messages`, token, { method: "POST", body: JSON.stringify({ p_group_id: groupId }) });
+    expect(messages.text).toContain("not_found");
+    const mine = await rest(`rpc/my_account`, token, { method: "POST" });
+    expect(mine.text).not.toContain(who.phone);
+  });
+
+  test.todo("MO-19 hosted only: one-time code and magic link answer the same for a known and an unknown login (switched off in the dashboard)");
+
+  test("G-config-02 anonymous sign-in is off", async () => {
+    expect((await authCall("POST", "signup", { data: {} })).status).toBeGreaterThanOrEqual(400);
+    const { error } = await anonymous().auth.signInAnonymously();
+    expect(error).not.toBeNull();
+  });
+
+  test("G-auth-01 a person signs in with the internal address made from the login ID", async () => {
+    expect(people.teacher.email).toBe(`447700900111@${loginDomain}`);
+    expect(people.sibling.email).toBe(`447700900131b@${loginDomain}`);
+    const { client, token } = await signIn(people.teacher);
+    const mine = await client.rpc("my_account");
+    expect(mine.error).toBeNull();
+    expect(mine.data[0].full_name).toBe("Daniel Okafor");
+    expect(decode(token).session_id).toBeTruthy();
+  });
+
+  test("G-auth-01 a login ID with a letter and the same phone without it are two logins", async () => {
+    const a = await signIn(people.sibling);
+    const b = await signIn(people.parent);
+    expect(a.userId).not.toBe(b.userId);
+  });
+
+  test("MA-56 an unknown login ID and a wrong password give the same status and message", async () => {
+    const unknown = await anonymous().auth.signInWithPassword({ email: `447700900888@${loginDomain}`, password });
+    const wrong = await anonymous().auth.signInWithPassword({ email: people.teacher.email, password: "not-the-password-1" });
+    expect(unknown.error?.status).toBe(wrong.error?.status);
+    expect(unknown.error?.code).toBe(wrong.error?.code);
+    expect(unknown.error?.message).toBe(wrong.error?.message);
+  });
+
+  test("G-config-08 the access token lasts 10 minutes", async () => {
+    const { token } = await signIn(people.teacher);
+    const claims = decode(token);
+    expect(Number(claims.exp) - Number(claims.iat)).toBe(600);
+  });
+
+  // G-config-15: Auth's admin API doesn't apply minimum_password_length, so the server's contracts
+  // (newPassword, 8 characters; 12 for admins) are the check; config.test.ts checks the setting.
+
   test("R1.5 a login with no profile reaches nothing", async () => {
-    const email = `no-profile-${Date.now()}@example.com`;
+    const email = `no-profile-${Date.now()}@${loginDomain}`;
     const made = await server.auth.admin.createUser({ email, password, email_confirm: true });
     expect(made.error).toBeNull();
     const { client } = await signIn({ email });
     expect((await client.from("profiles").select("id")).data).toEqual([]);
-    expect((await client.rpc("my_account")).data).toEqual([]);
+    expect((await client.rpc("my_groups")).error?.message).toBe("not_found");
     expect((await client.rpc("get_upload_limits")).error?.message).toBe("not_found");
     await server.auth.admin.deleteUser(made.data.user!.id);
   });
 
-  test("M-refusal-01 a signed-out request is refused, and GraphQL isn't exposed", async () => {
-    expect((await anonymous().from("profiles").select("id")).error?.code).toBe("42501");
+  test("MA-31 a signed-out request is refused, and GraphQL isn't exposed", async () => {
+    expect((await anonymous().from("messages").select("id")).error?.code).toBe("42501");
     expect((await anonymous().rpc("my_account")).error?.code).toBe("42501");
     const graphql = await fetch(`${url}/graphql/v1`, {
       method: "POST",
@@ -35,262 +101,110 @@ describe("accounts exist only when the school makes them", () => {
     expect(graphql.ok).toBe(false);
   });
 
-  test("M-leak-29 a role in user_metadata changes nothing", async () => {
-    const { token } = await signIn(people.kabir);
-    expect((await authCall("PUT", "user", { data: { role: "admin" } }, token)).status).toBe(200);
-    const { client } = await signIn(people.kabir);
-    const contacts = await client.from("student_contacts").select("student_id");
-    // Not even their own row: contact details are for admins only (M-student_contacts-07).
-    expect(contacts).toMatchObject({ error: null, data: [] });
-    expect(await client.from("audit_log").select("id")).toMatchObject({ error: null, data: [] });
+  test("MA-38 a role in user_metadata changes nothing", async () => {
+    const { client, token } = await signIn(people.student);
+    expect((await authCall("PUT", "user", { data: { role: "admin", is_lead: true } }, token)).status).toBe(200);
+    const fresh = await signIn(people.student);
+    expect((await fresh.client.rpc("admin_people")).error?.message).toBe("not_found");
+    expect((await fresh.client.rpc("push_health", { p_days: 7 })).error?.message).toBe("not_found");
+    void client;
   });
 });
 
-describe("login emails and phones", () => {
-  const changed = "parent+riya-new@example.com";
-
-  afterAll(async () => {
-    await approve(people.riya.id, people.riya.email);
-    await server.auth.admin.updateUserById(people.riya.id, { email: people.riya.email, email_confirm: true });
+describe("a token stops working when its session ends, and a suspended person gets nothing", () => {
+  test("MA-34 the same token gets nothing after sign-out everywhere", async () => {
+    const who = await makePerson("teacher", "Tara Test");
+    const { groupId } = await makeGroup("Auth group", [who.id]);
+    const session = await signIn(who);
+    expect((await session.client.rpc("group_messages", { p_group_id: groupId })).error).toBeNull();
+    const out = await server.auth.admin.signOut(session.token, "global");
+    expect(out.error).toBeNull();
+    const after = await rest(`rpc/group_messages`, session.token, { method: "POST", body: JSON.stringify({ p_group_id: groupId }) });
+    expect(after.text).toContain("not_found");
+    expect((await session.client.from("messages").select("id")).data).toEqual([]);
   });
 
-  test("M-email-01/08 a user can't change their own email or add a phone", async () => {
-    const { token } = await signIn(people.riya);
-    for (const body of [{ email: "free@example.com" }, { phone: "+919999999999" }]) {
-      const refused = await authCall("PUT", "user", body, token);
-      expect(refused.status).toBeGreaterThanOrEqual(400);
-      expect(refused.text).toContain("email_change_refused");
-      expect(refused.text).not.toContain("example.com");
-    }
-    const { data } = await server.auth.admin.getUserById(people.riya.id);
-    expect(data.user?.email).toBe(people.riya.email);
-    expect(data.user?.new_email ?? "").toBe("");
-    expect(data.user?.phone ?? "").toBe("");
-    expect(await contactEmail(people.riya.id)).toBe(people.riya.email);
-  });
+  test("MA-33 suspending a person: the next request gets nothing; a new sign-in is refused; reactivating needs a new sign-in", async () => {
+    const who = await makePerson("student", "Sam Suspend");
+    const { groupId, lead } = await makeGroup("Suspend group", [who.id]);
+    const session = await signIn(who);
+    expect((await session.client.rpc("group_people", { p_group_id: groupId })).error).toBeNull();
 
-  test("M-email-02/03 the server is refused without an approval for this person and address", async () => {
-    const update = () =>
-      server.auth.admin.updateUserById(people.riya.id, { email: changed, email_confirm: true });
-    expect((await update()).error).not.toBeNull();
-    await approve(people.kabir.id, changed);
-    expect((await update()).error).not.toBeNull();
-    await approve(people.riya.id, "other@example.com");
-    expect((await update()).error).not.toBeNull();
-  });
+    const suspended = await lead.client.rpc("set_user_status", { p_user_id: who.id, p_status: "suspended", p_reason: "test" });
+    expect(suspended.error).toBeNull();
+    expect((await session.client.rpc("group_people", { p_group_id: groupId })).error?.message).toBe("not_found");
+    expect((await session.client.from("messages").select("id")).data).toEqual([]);
+    expect((await session.client.rpc("my_groups")).error?.message).toBe("not_found");
+    const mine = await session.client.rpc("my_account");
+    expect(mine.data?.[0]?.status ?? "suspended").toBe("suspended");
 
-  test("M-email-04/05 an approval works once, and the contact record follows", async () => {
-    expect((await approve(people.riya.id, changed)).error).toBeNull();
-    const first = await server.auth.admin.updateUserById(people.riya.id, {
-      email: changed,
-      email_confirm: true,
-    });
-    expect(first.error).toBeNull();
-    expect(await contactEmail(people.riya.id)).toBe(changed);
-    const second = await server.auth.admin.updateUserById(people.riya.id, {
-      email: people.riya.email,
-      email_confirm: true,
-    });
-    expect(second.error).not.toBeNull();
-  });
-
-  /** A student whose link went to the wrong address, and the admin's correction of that address. */
-  async function wrongAddress(type: "invite" | "recovery") {
-    const tag = crypto.randomUUID().slice(0, 8);
-    const [old, right] = [`parent+old-${tag}@example.com`, `parent+right-${tag}@example.com`];
-    if (type === "recovery") {
-      expect((await server.auth.admin.createUser({ email: old, password, email_confirm: true })).error).toBeNull();
-    }
-    const link = await server.auth.admin.generateLink({ type, email: old });
-    expect(link.error).toBeNull();
-    const userId = link.data.user!.id;
-    const made = await server.rpc("create_user_records", {
-      p_actor: people.admin.id,
-      p_user_id: userId,
-      p_role: "student",
-      p_full_name: `Meera ${tag}`,
-      p_first_name: "Meera",
-    });
-    expect(made.error).toBeNull();
-    const client = anonymous();
-    return {
-      client,
-      old,
-      userId,
-      open: async () =>
-        (await client.auth.verifyOtp({ type, token_hash: link.data.properties!.hashed_token })).data.session,
-      correct: async () => {
-        expect((await approve(userId, right)).error).toBeNull();
-        const changed = await server.auth.admin.updateUserById(userId, { email: right, email_confirm: true });
-        expect(changed.error).toBeNull();
-      },
-    };
-  }
-
-  test.each(["invite", "recovery"] as const)("M-email-09 an %s link to the old address stops working", async (type) => {
-    const unchanged = await wrongAddress(type);
-    expect(await unchanged.open()).not.toBeNull();
-    const corrected = await wrongAddress(type);
-    await corrected.correct();
-    expect(await corrected.open()).toBeNull();
-  });
-
-  test("M-email-10 whoever was already signed in is signed out when the email changes", async () => {
-    const stranger = await wrongAddress("invite");
-    expect(await stranger.open()).not.toBeNull();
-    expect((await stranger.client.auth.getUser()).error).toBeNull();
-    await setPassword(stranger.userId, "a-strangers-password");
-    const { client } = await signIn({ email: stranger.old }, "a-strangers-password");
-    const seen = async () => (await client.from("profiles").select("id")).data?.length;
-    expect(await seen()).toBe(1);
-    await stranger.correct();
-    expect(await seen()).toBe(0);
-    expect((await client.auth.refreshSession()).error).not.toBeNull();
-    expect((await stranger.client.auth.refreshSession()).error).not.toBeNull();
-  });
-
-  test("M-email-07 only an admin can approve, and only through the server", async () => {
-    const refused = await approve(people.riya.id, "x@example.com", people.anil.id);
-    expect(refused.error).not.toBeNull();
-    const { client } = await signIn(people.admin);
-    const direct = await client.rpc("approve_email_change", {
-      p_actor: people.admin.id,
-      p_user_id: people.riya.id,
-      p_new_email: "x@example.com",
-    });
-    expect(direct.error?.code).toBe("42501");
+    const reactivated = await lead.client.rpc("set_user_status", { p_user_id: who.id, p_status: "active", p_reason: "test" });
+    expect(reactivated.error).toBeNull();
+    // MA-35: the old token stays refused because its session was ended.
+    expect((await session.client.rpc("group_people", { p_group_id: groupId })).error?.message).toBe("not_found");
+    const again = await signIn(who);
+    expect((await again.client.rpc("group_people", { p_group_id: groupId })).error).toBeNull();
   });
 });
 
-describe("access ends at once", () => {
-  test("M-suspended-12 an old token is useless after signing out", async () => {
-    const { client, token } = await signIn(people.anil);
-    expect((await client.from("profiles").select("id")).data?.length).toBeGreaterThan(1);
-    expect((await authCall("POST", "logout", {}, token)).status).toBe(204);
-    const old = (path: string, init?: RequestInit) =>
-      fetch(`${url}/rest/v1/${path}`, {
-        ...init,
-        headers: {
-          apikey: publishableKey,
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-        },
-      }).then((response) => response.json());
-    expect(await old("profiles?select=id")).toEqual([]);
-    expect((await old("rpc/get_upload_limits", { method: "POST", body: "{}" })).message).toBe("not_found");
+describe("guard_login: only an approved change reaches Auth", () => {
+  test("MA-57 a signed-in person can't change their own password, email or phone through Auth", async () => {
+    const who = await makePerson("student", "Pat Password");
+    const { client } = await signIn(who);
+    const pw = await client.auth.updateUser({ password: "another-pass-1" });
+    expect(pw.error).not.toBeNull(); // Auth hides the code (password_change_refused)
+    const mail = await client.auth.updateUser({ email: `changed-${Date.now()}@${loginDomain}` });
+    expect(mail.error).not.toBeNull(); // Auth hides the code (login_change_refused)
+    const phone = await client.auth.updateUser({ phone: "+447700900998" });
+    expect(phone.error).not.toBeNull();
+    // Nothing changed: the old password still works.
+    expect((await anonymous().auth.signInWithPassword({ email: who.email, password })).error).toBeNull();
   });
 
-  test("R2.8 suspending blocks the very next request with the same token, and can be undone", async () => {
-    const admin = await signIn(people.admin);
-    const kabir = await signIn(people.kabir);
-    const names = async () => (await kabir.client.from("profiles").select("id")).data?.length;
-    const before = await names();
-    expect(before).toBeGreaterThan(1);
-    const set = (status: string) =>
-      admin.client.rpc("set_user_status", { p_user_id: people.kabir.id, p_status: status });
-    expect((await set("suspended")).error).toBeNull();
-    expect(await names()).toBe(0);
-    expect((await set("active")).error).toBeNull();
-    // M-suspended-14: the pause may have been for a lost phone, so the old session stays dead.
-    expect(await names()).toBe(0);
-    expect((await kabir.client.auth.refreshSession()).error).not.toBeNull();
-    const again = await signIn(people.kabir);
-    expect((await again.client.from("profiles").select("id")).data?.length).toBe(before);
+  test("MA-57 the server can't change a password without an approval either", async () => {
+    const who = await makePerson("student", "Sid Server");
+    const refused = await server.auth.admin.updateUserById(who.id, { password: "another-pass-1" });
+    expect(refused.error).not.toBeNull(); // Auth hides the code (password_change_refused)
   });
 
-  test("M-temp-password-01/05 a temporary password gives nothing, even after a direct change", async () => {
-    const { client, token } = await signIn(people.tara);
-    expect((await client.from("profiles").select("id")).data).toEqual([]);
-    expect((await client.rpc("my_account")).data).toMatchObject([{ must_change_password: true }]);
-    const refused = await authCall("PUT", "user", { password: "another-local-1" }, token);
-    expect(refused.status).toBeGreaterThanOrEqual(400);
-    expect(refused.text).toContain("password_change_refused");
-    expect((await client.from("profiles").select("id")).data).toEqual([]);
+  test("G-auth-05 an approved password change works once, and ends the person's sessions", async () => {
+    const who = await makePerson("student", "Una Once");
+    const before = await signIn(who);
+    const approved = await server.rpc("approve_password_change", { p_actor: people.lead.id, p_user_id: who.id });
+    expect(approved.error).toBeNull();
+    const changed = await server.auth.admin.updateUserById(who.id, { password: "another-pass-1" });
+    expect(changed.error).toBeNull();
+    expect((await before.client.rpc("my_groups")).error?.message).toBe("not_found");
+    expect((await anonymous().auth.signInWithPassword({ email: who.email, password: "another-pass-1" })).error).toBeNull();
+    const second = await server.auth.admin.updateUserById(who.id, { password: "third-pass-123" });
+    expect(second.error).not.toBeNull(); // Auth hides the code (password_change_refused)
   });
 
-  test("M-suspended-15 nobody can set a password behind the app's back, paused or not", async () => {
-    const admin = await signIn(people.admin);
-    const thief = await signIn(people.dev);
-    const steal = () => authCall("PUT", "user", { password: "stolen-local-1" }, thief.token);
-    expect((await steal()).text).toContain("password_change_refused");
-    const set = (status: string) => admin.client.rpc("set_user_status", { p_user_id: people.dev.id, p_status: status });
-    expect((await set("suspended")).error).toBeNull();
-    expect((await steal()).text).toContain("password_change_refused");
-    expect((await set("active")).error).toBeNull();
-    await expect(signIn(people.dev, "stolen-local-1")).rejects.toThrow();
-    await expect(signIn(people.dev)).resolves.toBeDefined();
+  test("G-auth-05 an approved login change works once", async () => {
+    const who = await makePerson("student", "Lena Login");
+    const newPhone = "+447700900997";
+    const newEmail = `${newPhone.slice(1)}c@${loginDomain}`;
+    const approved = await server.rpc("approve_login_change", { p_actor: people.lead.id, p_user_id: who.id, p_new_phone: newPhone, p_new_suffix: "c" });
+    expect(approved.error).toBeNull();
+    const changed = await server.auth.admin.updateUserById(who.id, { email: newEmail, email_confirm: true });
+    expect(changed.error).toBeNull();
+    expect((await anonymous().auth.signInWithPassword({ email: newEmail, password })).error).toBeNull();
+    const second = await server.auth.admin.updateUserById(who.id, { email: `${newPhone.slice(1)}d@${loginDomain}` });
+    expect(second.error).not.toBeNull(); // Auth hides the code (login_change_refused)
+    await server.auth.admin.deleteUser(who.id);
   });
 
-  test("M-suspended-16 a sign-in with an emailed link gives nothing", async () => {
-    const link = await server.auth.admin.generateLink({ type: "magiclink", email: people.om.email });
-    const client = anonymous();
-    const used = await client.auth.verifyOtp({ type: "magiclink", token_hash: link.data.properties!.hashed_token });
-    expect(used.data.session).not.toBeNull();
-    const seen = await client.from("profiles").select("id");
-    expect(seen.error).toBeNull();
-    expect(seen.data).toEqual([]);
-    expect((await client.rpc("get_upload_limits")).error?.message).toBe("not_found");
-  });
-});
-
-describe("passwords and invites", () => {
-  test("R2.17 a password set by the server ends every session", async () => {
-    const { client } = await signIn(people.isha);
-    expect((await client.from("profiles").select("id")).data?.length).toBeGreaterThan(0);
-    await setPassword(people.isha.id, "another-local-2");
-    expect((await client.from("profiles").select("id")).data).toEqual([]);
-    await setPassword(people.isha.id, password);
+  test("MA-36 a coordinator can't approve a password or login change for a lead", async () => {
+    const approved = await server.rpc("approve_password_change", { p_actor: people.coordinator.id, p_user_id: people.lead.id });
+    expect(approved.error?.message).toBe("not_found");
+    const login = await server.rpc("approve_login_change", { p_actor: people.coordinator.id, p_user_id: people.lead.id, p_new_phone: "+447700900996", p_new_suffix: "" });
+    expect(login.error?.message).toBe("not_found");
   });
 
-  test("R2.4 a resent invite cancels the earlier link", async () => {
-    const email = `invited-${Date.now()}@example.com`;
-    const first = await server.auth.admin.generateLink({ type: "invite", email });
-    expect((await server.auth.admin.inviteUserByEmail(email)).error).toBeNull();
-    const opened = await authCall("POST", "verify", {
-      type: "invite",
-      token_hash: first.data.properties!.hashed_token,
-    });
-    expect(opened.status).toBe(403);
-    await server.auth.admin.deleteUser(first.data.user!.id);
-  });
-});
-
-describe("contact details", () => {
-  test("M-leak-01/02/03 joins and filters give a teacher nothing", async () => {
-    const { client } = await signIn(people.anil);
-    const direct = await client.from("student_contacts").select("*");
-    expect(direct.error).toBeNull();
-    expect(direct.data).toEqual([]);
-    const joined = await client
-      .from("profiles")
-      .select("id, student_contacts!student_contacts_student_id_fkey(*)");
-    for (const row of (joined.data ?? []) as { student_contacts: unknown }[]) {
-      expect([null, undefined, []]).toContainEqual(row.student_contacts);
-    }
-    const guess = (pattern: string) =>
-      client
-        .from("profiles")
-        .select("id, student_contacts!student_contacts_student_id_fkey!inner(student_id)")
-        .like("student_contacts.guardian_phone", pattern);
-    expect((await guess("+91%")).data).toEqual((await guess("+99%")).data);
-  });
-
-  test("M-leak-16/18 no role can list, sign, read or add files directly", async () => {
-    const path = "review/real-file.pdf";
-    const pdf = () => new Blob(["%PDF-1.4"], { type: "application/pdf" });
-    for (const bucket of ["homework-pdfs", "submission-files", "chat-attachments"]) {
-      // A real file, so that a refusal can't be "there is no such file".
-      const put = await server.storage.from(bucket).upload(path, pdf(), { upsert: true });
-      expect(put.error).toBeNull();
-      expect((await server.storage.from(bucket).createSignedUrl(path, 60)).error).toBeNull();
-      for (const person of [people.admin, people.anil, people.riya]) {
-        const files = (await signIn(person)).client.storage.from(bucket);
-        expect((await files.list("review")).data ?? []).toEqual([]);
-        expect((await files.createSignedUrl(path, 60)).error).not.toBeNull();
-        expect((await files.download(path)).error).not.toBeNull();
-        expect((await files.upload("review/new.pdf", pdf())).error).not.toBeNull();
-      }
-      await server.storage.from(bucket).remove([path]);
-    }
+  test("MA-73 ten failed sign-ins in a row block the login ID with the same answer as a wrong password", async () => {
+    const key = createHash("sha256").update(`tap-key-${Date.now()}`).digest("hex");
+    expect((await server.rpc("sign_in_blocked", { p_key: key })).data).toBe(false);
+    for (let i = 0; i < 10; i += 1) await server.rpc("note_sign_in_failure", { p_key: key });
+    expect((await server.rpc("sign_in_blocked", { p_key: key })).data).toBe(true);
   });
 });

@@ -1,54 +1,63 @@
-import { expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { escapeLike, likePattern, quoteFilterValue, searchFilter } from "./search";
-import { generateTemporaryPassword } from "./temporary-password";
+import type { PersonRow } from "@/lib/contracts/people";
 
-const id = "00000000-0000-4000-8000-000000000021";
+import { PAGE_SIZE, filterPeople, looksLikeNumber, matchesSearch } from "./search";
 
-test("LIKE wildcards in the search text match themselves", () => {
-  expect(escapeLike("50%_off\\")).toBe("50\\%\\_off\\\\");
-  expect(likePattern("a_b")).toBe("%a\\_b%");
+const row = (n: number, over: Partial<PersonRow> = {}): PersonRow => ({
+  person_id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  full_name: `Person ${n}`,
+  display_name: `Person ${n}`,
+  role: "student",
+  status: "active",
+  is_lead: false,
+  phone: `+4477009001${String(n).padStart(2, "0")}`,
+  login_suffix: "",
+  email: "",
+  created_at: "2026-12-15T00:00:00Z",
+  ...over,
 });
 
-test("the star is dropped, because PostgREST reads it as a wildcard", () => {
-  expect(likePattern("a*b")).toBe("%ab%");
+const filters = { q: "", page: 1 } as const;
+
+describe("looksLikeNumber", () => {
+  it("keeps numbers out of the address bar", () => {
+    expect(looksLikeNumber("+44 7700")).toBe(true);
+    expect(looksLikeNumber("900")).toBe(true);
+    expect(looksLikeNumber("Anil")).toBe(false);
+    expect(looksLikeNumber("Year 10")).toBe(false);
+  });
 });
 
-test("quoting turns commas, brackets and dots into plain text", () => {
-  expect(quoteFilterValue("a,b(c).d")).toBe('"a,b(c).d"');
-  expect(quoteFilterValue('say "hi"')).toBe('"say \\"hi\\""');
-  expect(quoteFilterValue("back\\slash")).toBe('"back\\\\slash"');
+describe("matchesSearch", () => {
+  it("finds a name in any case, and a number with or without the plus or spaces", () => {
+    const person = row(7, { full_name: "Anil Kumar", display_name: "Anil" });
+    expect(matchesSearch(person, "kumar")).toBe(true);
+    expect(matchesSearch(person, "+44 7700 900107")).toBe(true);
+    expect(matchesSearch(person, "900107")).toBe(true);
+    expect(matchesSearch(person, "zed")).toBe(false);
+  });
 });
 
-test("nobody can break out of the quotes to add a filter of their own", () => {
-  const attack = 'x"),id.neq.0,role.eq.admin,("';
-  const filter = searchFilter(attack, []);
-  // One filter only: the value is a single quoted string whose inner quotes are all escaped.
-  expect(filter).toBe('full_name.ilike."%x\\"),id.neq.0,role.eq.admin,(\\"%"');
-  const inner = filter.slice('full_name.ilike."'.length, -1);
-  expect(inner.replace(/\\./g, "")).not.toContain('"');
-});
+describe("filterPeople", () => {
+  const people = [row(1), row(2, { role: "teacher" }), row(3, { status: "suspended" })];
 
-test("a backslash at the end can't swallow the closing quote", () => {
-  const filter = searchFilter("abc\\", []);
-  expect(filter).toBe('full_name.ilike."%abc\\\\\\\\%"');
-  // The text before the closing quote is a run of escaped pairs, so the quote really closes.
-  expect(filter.endsWith('%"')).toBe(true);
-});
+  it("filters by role and status", () => {
+    expect(filterPeople(people, { ...filters, role: "teacher" }).rows.map((p) => p.full_name)).toEqual(["Person 2"]);
+    expect(filterPeople(people, { ...filters, status: "suspended" }).total).toBe(1);
+  });
 
-test("student ids from an email match are added, and anything that is not an id is not", () => {
-  expect(searchFilter("riya", [id])).toBe(`full_name.ilike."%riya%",id.in.(${id})`);
-  expect(searchFilter("riya", [id, "1),id.neq.(2"])).toBe(`full_name.ilike."%riya%",id.in.(${id})`);
-  expect(searchFilter("riya", ["x"])).toBe('full_name.ilike."%riya%"');
-});
+  it("limits to the ids a number search found", () => {
+    const found = filterPeople(people, filters, [people[0].person_id]);
+    expect(found.rows).toHaveLength(1);
+    expect(filterPeople(people, filters, []).rows).toHaveLength(0);
+  });
 
-test("a temporary password is readable, long enough and different every time", () => {
-  const first = generateTemporaryPassword();
-  expect(first).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/);
-  expect(first.length).toBeGreaterThanOrEqual(12);
-  expect(first).toMatch(/[A-Z]/);
-  expect(first).toMatch(/[a-z]/);
-  expect(first).toMatch(/[2-9]/);
-  expect(first).not.toMatch(/[0O1lI]/);
-  expect(new Set(Array.from({ length: 20 }, generateTemporaryPassword)).size).toBe(20);
+  it("pages, and stays on the last page when asked for one past it", () => {
+    const many = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => row(i + 1));
+    expect(filterPeople(many, filters).rows).toHaveLength(PAGE_SIZE);
+    const second = filterPeople(many, { ...filters, page: 9 });
+    expect(second.page).toBe(2);
+    expect(second.rows).toHaveLength(3);
+  });
 });

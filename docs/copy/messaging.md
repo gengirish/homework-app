@@ -172,7 +172,7 @@ Screen 2 of 9. Shown after the first sign-in, and again from the menu on "Get no
 | install.title | Put the app on your home screen |
 | install.intro | This lets you open the app like any other app, and get a notification when someone writes in your groups. It takes about one minute. |
 | install.why_title | Why do this? |
-| install.why_body | The app opens faster, you see a number on the icon when you have new messages, and you do not need to type the address again. |
+| install.why_body | The app opens faster, the icon shows a number or a dot when you have new messages, and you do not need to type the address again. |
 | install.free_note | It does not use the app store and it does not cost anything. |
 | install.choose_title | Which phone do you have? |
 | install.choose_android | Android phone |
@@ -721,6 +721,7 @@ Screen 7 of 9. Create a group, choose members, archive, restore. A student in fo
 | agroups.members.add_success_one | {name} is added to {group}. |
 | agroups.members.add_err | We could not add everyone. Try again. |
 | agroups.members.add_err_archived | You cannot add people to an archived group. Restore it first. |
+| agroups.members.add_err_full | A group can have up to 200 members. Remove someone first, or start another group. |
 | agroups.members.add_err_inactive | {name} is paused or no longer in use, so we did not add them. |
 | agroups.members.remove_button | Remove from group |
 | agroups.members.remove_title | Remove {name} from {group}? |

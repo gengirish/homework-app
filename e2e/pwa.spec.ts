@@ -19,12 +19,12 @@ test("after signing out, the phone keeps nothing from the last user, and offline
   context,
 }) => {
   const person = await makePerson("student");
-  await signIn(page, person.email);
-  await expect(page).toHaveURL(/\/student$/);
+  await signIn(page, person);
+  await expect(page).toHaveURL(/\/chat$/);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   await page.goto("/profile");
-  await page.goto("/student");
+  await page.goto("/chat");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("You have signed out.")).toBeVisible();
 
@@ -47,7 +47,7 @@ test("after signing out, the phone keeps nothing from the last user, and offline
 
   await page.setViewportSize({ width: 375, height: 740 });
   await context.setOffline(true);
-  await page.goto("/student");
+  await page.goto("/chat");
   await expect(page.getByText("You are not connected to the internet.")).toBeVisible();
   await expectNoSidewaysScroll(page);
   await context.setOffline(false);
@@ -55,14 +55,4 @@ test("after signing out, the phone keeps nothing from the last user, and offline
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("the install card can be put away for good", async ({ page }) => {
-  const person = await makePerson("student");
-  await signIn(page, person.email);
-  const card = page.getByRole("heading", { name: "Put the app on your home screen" });
-  await expect(card).toBeVisible();
-  await page.getByRole("button", { name: "Not now" }).click();
-  await expect(card).toBeHidden();
-  await page.reload();
-  await expect(page.locator("h1")).toBeVisible();
-  await expect(card).toBeHidden();
-});
+// The install card returns with task C.3, and its test with it.

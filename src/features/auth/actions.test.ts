@@ -1,353 +1,188 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { t } from "@/lib/copy";
+vi.mock("server-only", () => ({}));
 
-class Redirect extends Error {
+class Redirected extends Error {
   constructor(public url: string) {
-    super(`redirect:${url}`);
+    super(url);
   }
 }
-
-const mocks = vi.hoisted(() => ({
-  authClient: {
-    signInWithPassword: vi.fn(),
-    signOut: vi.fn(),
-    resetPasswordForEmail: vi.fn(),
-  },
-  stateless: { signInWithPassword: vi.fn(), verifyOtp: vi.fn(), rpc: vi.fn() },
-  admin: { updateUserById: vi.fn(), signOut: vi.fn(), rpc: vi.fn(), profile: vi.fn() },
-  cookieClient: { getUser: vi.fn(), signOut: vi.fn() },
-  getAccount: vi.fn(),
-  requireRole: vi.fn(),
-  afterCallbacks: [] as Array<() => Promise<void> | void>,
-}));
-
-vi.mock("server-only", () => ({}));
-vi.mock("@/lib/env", () => ({
-  env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:55321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "key" },
-}));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
-    throw new Redirect(url);
+    throw new Redirected(url);
   },
 }));
-vi.mock("next/server", () => ({ after: (callback: () => void) => mocks.afterCallbacks.push(callback) }));
-vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
-vi.mock("@supabase/supabase-js", () => ({
-  createClient: (_url: string, _key: string, options: { global?: { headers?: Record<string, string> } }) => ({
-    rpc: (...args: unknown[]) => ({
-      maybeSingle: () => mocks.stateless.rpc(options.global?.headers?.Authorization, ...args),
-    }),
-  }),
-}));
-vi.mock("@/lib/supabase/auth", () => ({
-  createAuthClient: async () => mocks.authClient,
-  createOneOffAuthClient: async () => ({
-    ...mocks.stateless,
-    resetPasswordForEmail: mocks.authClient.resetPasswordForEmail,
-  }),
-}));
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({
-    auth: { admin: { updateUserById: mocks.admin.updateUserById, signOut: mocks.admin.signOut } },
-    rpc: mocks.admin.rpc,
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.admin.profile }) }) }),
-  }),
-}));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: mocks.cookieClient }) }));
+
+const requireRole = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  homePath: { admin: "/admin/users", teacher: "/teacher/homework", student: "/student" },
-  getAccount: mocks.getAccount,
-  requireRole: mocks.requireRole,
+  homePath: { admin: "/admin", teacher: "/chat", student: "/chat", parent: "/chat" },
+  requireRole: (...roles: string[]) => requireRole(...roles),
+}));
+vi.mock("@/lib/server-env", () => ({ loginEmailDomain: () => "login.example.com" }));
+
+const rpc = vi.fn();
+const updateUserById = vi.fn();
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({ rpc, auth: { admin: { updateUserById } } }),
 }));
 
-import {
-  changeProfilePassword,
-  changeTemporaryPassword,
-  choosePasswordFromLink,
-  requestReset,
-  signIn,
-} from "./actions";
+const signInWithPassword = vi.fn();
+const signOut = vi.fn();
+const createAuthClient = vi.fn(async () => ({ signInWithPassword, signOut }));
+const oneOffSignIn = vi.fn();
+vi.mock("@/lib/supabase/auth", () => ({
+  createAuthClient: () => createAuthClient(),
+  createOneOffAuthClient: async () => ({ signInWithPassword: oneOffSignIn }),
+}));
 
-const formOf = (values: Record<string, string>) => {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(values)) form.set(key, value);
-  return form;
+const readAccountWithToken = vi.fn();
+vi.mock("./read-account", () => ({ readAccountWithToken: (token: string) => readAccountWithToken(token) }));
+
+import { changePassword, signIn } from "./actions";
+
+const wrongPassword = { code: "invalid_credentials", status: 400 };
+const form = (values: Record<string, string>) => {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  return data;
 };
-
-async function redirectOf(run: Promise<unknown>) {
+const login = (extra: Record<string, string> = {}) =>
+  form({ country: "GB", phone: "07700 900 123", password: "mango-4821", ...extra });
+const account = (extra: Record<string, unknown> = {}) => ({
+  id: "u1",
+  role: "student",
+  status: "active",
+  is_lead: false,
+  full_name: "Riya Kapoor",
+  display_name: "Riya K.",
+  login_id: "+447700900123",
+  ...extra,
+});
+const redirectedTo = async (promise: Promise<unknown>) => {
   try {
-    await run;
+    await promise;
   } catch (error) {
-    if (error instanceof Redirect) return error.url;
+    if (error instanceof Redirected) return error.url;
     throw error;
   }
   return null;
-}
-
-const account = (over: Record<string, unknown> = {}) => ({
-  id: "u1",
-  first_name: "Riya",
-  full_name: "Riya Nair",
-  role: "student",
-  status: "active",
-  must_change_password: false,
-  ...over,
-});
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.afterCallbacks.length = 0;
-  mocks.authClient.signOut.mockResolvedValue({ error: null });
-  mocks.cookieClient.signOut.mockResolvedValue({ error: null });
-  mocks.admin.signOut.mockResolvedValue({ error: null });
-  mocks.admin.rpc.mockResolvedValue({ error: null });
-  mocks.admin.profile.mockResolvedValue({ data: { email_deliverable: true }, error: null });
-  mocks.admin.updateUserById.mockResolvedValue({ error: null });
-  mocks.authClient.signInWithPassword.mockResolvedValue({ error: null });
-  mocks.cookieClient.getUser.mockResolvedValue({ data: { user: { id: "u1", email: "riya@example.com" } } });
+  process.env.SUPABASE_SECRET_KEY = "test-secret-key";
+  rpc.mockResolvedValue({ data: false, error: null });
+  signInWithPassword.mockResolvedValue({ data: { session: { access_token: "token" } }, error: null });
+  readAccountWithToken.mockResolvedValue(account());
 });
 
 describe("signIn", () => {
-  const login = (extra: Record<string, string> = {}) =>
-    formOf({ email: "Riya@Example.com", password: "a-long-password", ...extra });
-  const signedIn = () =>
-    mocks.authClient.signInWithPassword.mockResolvedValue({
-      data: { session: { access_token: "new-token" } },
-      error: null,
+  it("normalises the number and builds the internal address", async () => {
+    await redirectedTo(signIn(null, login({ phone: "07700 900 123 B" })));
+    expect(signInWithPassword).toHaveBeenCalledWith({
+      email: "447700900123b@login.example.com",
+      password: "mango-4821",
     });
+    // The same person typing +44 and no letter reaches the other address, not this one.
+    signInWithPassword.mockClear();
+    await redirectedTo(signIn(null, login({ phone: "+44 7700 900123" })));
+    expect(signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: "447700900123@login.example.com" }));
+  });
 
-  it("gives one message for a wrong password and an unknown email", async () => {
-    mocks.authClient.signInWithPassword.mockResolvedValue({ data: {}, error: { code: "invalid_credentials", status: 400 } });
+  it("gives the same answer for a wrong number and a wrong password", async () => {
+    signInWithPassword.mockResolvedValue({ data: { session: null }, error: wrongPassword });
+    const unknownNumber = await signIn(null, login({ phone: "07700 900 999" }));
+    const badPassword = await signIn(null, login());
+    expect(unknownNumber).toEqual(badPassword);
+    expect(badPassword).toMatchObject({ ok: false, message: expect.stringContaining("could not sign you in") });
+    // Both are counted against an HMAC of the login ID: 64 hex characters, never the number.
+    const keys = rpc.mock.calls.filter(([name]) => name === "note_sign_in_failure").map(([, args]) => args.p_key);
+    expect(keys).toHaveLength(2);
+    for (const key of keys) expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain("7700900");
+  });
+
+  it("refuses a blocked login ID without calling Auth", async () => {
+    rpc.mockImplementation(async (name: string) => ({ data: name === "sign_in_blocked", error: null }));
     const result = await signIn(null, login());
-    expect(result).toEqual({ ok: false, message: t("auth.login.error_credentials") });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("too many tries") });
+    expect(createAuthClient).not.toHaveBeenCalled();
+    expect(signInWithPassword).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith("note_sign_in_failure", expect.anything());
   });
 
-  it("says so when there have been too many tries", async () => {
-    mocks.authClient.signInWithPassword.mockResolvedValue({ data: {}, error: { code: "over_request_rate_limit", status: 429 } });
-    expect(await signIn(null, login())).toEqual({ ok: false, message: t("auth.login.error_too_many") });
-  });
+  it("sends a paused account to the paused page only after the right password", async () => {
+    readAccountWithToken.mockResolvedValue(account({ status: "suspended" }));
+    expect(await redirectedTo(signIn(null, login()))).toBe("/account-paused");
 
-  it("gives the generic error for anything else, without the raw text", async () => {
-    mocks.authClient.signInWithPassword.mockResolvedValue({
-      data: {},
-      error: { code: "unexpected_failure", status: 500, message: "secret detail" },
-    });
+    // With a wrong password the person is told nothing about the account.
+    readAccountWithToken.mockClear();
+    signInWithPassword.mockResolvedValue({ data: { session: null }, error: wrongPassword });
     const result = await signIn(null, login());
-    expect(result).toEqual({ ok: false, message: t("common.error_generic") });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("could not sign you in") });
+    expect(readAccountWithToken).not.toHaveBeenCalled();
   });
 
-  it("reads the account with the new access token, not the cookie store", async () => {
-    signedIn();
-    mocks.stateless.rpc.mockResolvedValue({ data: account(), error: null });
-    await redirectOf(signIn(null, login()));
-    expect(mocks.stateless.rpc).toHaveBeenCalledWith("Bearer new-token", "my_account");
+  it("opens the person's home, or a safe ?next= path", async () => {
+    expect(await redirectedTo(signIn(null, login()))).toBe("/chat");
+    expect(await redirectedTo(signIn(null, login({ next: "/chat/abc" })))).toBe("/chat/abc");
+    expect(await redirectedTo(signIn(null, login({ next: "//evil.example.com" })))).toBe("/chat");
+    readAccountWithToken.mockResolvedValue(account({ role: "admin" }));
+    expect(await redirectedTo(signIn(null, login()))).toBe("/admin");
   });
 
-  it("signs out again and shows the credentials message when there is no profile", async () => {
-    signedIn();
-    mocks.stateless.rpc.mockResolvedValue({ data: null, error: null });
+  it("signs out again when the login has no profile", async () => {
+    readAccountWithToken.mockResolvedValue(null);
     const result = await signIn(null, login());
-    expect(result).toEqual({ ok: false, message: t("auth.login.error_credentials") });
-    expect(mocks.authClient.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("could not sign you in") });
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it.each(["suspended", "deactivated"])("sends a %s person to the paused page", async (status) => {
-    signedIn();
-    mocks.stateless.rpc.mockResolvedValue({ data: account({ status }), error: null });
-    expect(await redirectOf(signIn(null, login()))).toBe("/account-paused");
-  });
-
-  it("sends a person with a temporary password to set a new one", async () => {
-    signedIn();
-    mocks.stateless.rpc.mockResolvedValue({ data: account({ must_change_password: true }), error: null });
-    expect(await redirectOf(signIn(null, login()))).toBe("/set-password");
-  });
-
-  it("opens next when it is a path on this site, otherwise the home page", async () => {
-    signedIn();
-    mocks.stateless.rpc.mockResolvedValue({ data: account(), error: null });
-    expect(await redirectOf(signIn(null, login({ next: "/student/homework?x=1" })))).toBe("/student/homework?x=1");
-    expect(await redirectOf(signIn(null, login({ next: "//evil.example.com" })))).toBe("/student");
-    expect(await redirectOf(signIn(null, login({ next: "/a\\b" })))).toBe("/student");
-    expect(await redirectOf(signIn(null, login()))).toBe("/student");
-  });
-
-  it("sends a teacher to the teacher home page", async () => {
-    signedIn();
-    mocks.stateless.rpc.mockResolvedValue({ data: account({ role: "teacher" }), error: null });
-    expect(await redirectOf(signIn(null, login()))).toBe("/teacher/homework");
+  it("marks a number that can't be a phone number, and asks for the password", async () => {
+    expect(await signIn(null, login({ phone: "12" }))).toMatchObject({ ok: false, fields: { phone: expect.any(String) } });
+    expect(await signIn(null, login({ password: "" }))).toMatchObject({ ok: false, fields: { password: expect.any(String) } });
+    expect(createAuthClient).not.toHaveBeenCalled();
   });
 });
 
-describe("requestReset", () => {
-  it("shows the same answer and does not call Auth before answering", async () => {
-    const result = await requestReset(null, formOf({ email: "someone@example.com" }));
-    expect(result).toEqual({ ok: true, data: undefined });
-    expect(mocks.authClient.resetPasswordForEmail).not.toHaveBeenCalled();
-    expect(mocks.afterCallbacks).toHaveLength(1);
+describe("changePassword", () => {
+  const change = (password: string, current = "messaging-local-1") =>
+    form({ current, password, repeat: password });
+
+  beforeEach(() => {
+    oneOffSignIn.mockResolvedValue({ data: {}, error: null });
+    updateUserById.mockResolvedValue({ error: null });
+    requireRole.mockResolvedValue(account());
   });
 
-  it("gives the same answer when Auth fails or throws", async () => {
-    const answers = [];
-    for (const behaviour of [
-      () => Promise.resolve({ data: {}, error: null }),
-      () => Promise.resolve({ data: null, error: { code: "user_not_found", status: 400 } }),
-      () => Promise.resolve({ data: null, error: { code: "over_email_send_rate_limit", status: 429 } }),
-      () => Promise.reject(new Error("network down")),
-    ]) {
-      mocks.authClient.resetPasswordForEmail.mockImplementation(behaviour);
-      mocks.afterCallbacks.length = 0;
-      answers.push(await requestReset(null, formOf({ email: "someone@example.com" })));
-      // The deferred call must never throw or change the answer.
-      await expect(Promise.all(mocks.afterCallbacks.map((run) => run()))).resolves.toBeDefined();
-    }
-    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
+  it("asks an admin for 12 characters and changes nothing when it is shorter", async () => {
+    requireRole.mockResolvedValue(account({ role: "admin" }));
+    const result = await changePassword(null, change("eleven-char"));
+    expect(result).toMatchObject({ ok: false, fields: { password: expect.stringContaining("12 characters") } });
+    expect(rpc).not.toHaveBeenCalledWith("approve_password_change", expect.anything());
+    expect(updateUserById).not.toHaveBeenCalled();
   });
 
-  it("refuses an email that is not well formed, without calling Auth", async () => {
-    const result = await requestReset(null, formOf({ email: "not-an-email" }));
-    expect(result?.ok).toBe(false);
-    expect(mocks.afterCallbacks).toHaveLength(0);
-  });
-});
-
-describe("choosePasswordFromLink", () => {
-  const link = (extra: Record<string, string> = {}) =>
-    formOf({ tokenHash: "hash123", type: "recovery", password: "a-long-password", repeat: "a-long-password", ...extra });
-
-  it("does not use the token when the passwords differ or are too short", async () => {
-    const mismatch = await choosePasswordFromLink(null, link({ repeat: "another-long-one" }));
-    expect(mismatch?.ok).toBe(false);
-    const short = await choosePasswordFromLink(null, link({ password: "short", repeat: "short" }));
-    expect(short?.ok).toBe(false);
-    expect(mocks.stateless.verifyOtp).not.toHaveBeenCalled();
-    expect(mocks.admin.updateUserById).not.toHaveBeenCalled();
+  it("accepts 12 characters for an admin and 8 for anyone else", async () => {
+    requireRole.mockResolvedValue(account({ role: "admin" }));
+    expect(await changePassword(null, change("twelve-chars"))).toEqual({ ok: true, data: undefined });
+    requireRole.mockResolvedValue(account());
+    expect(await changePassword(null, change("eight-ch"))).toEqual({ ok: true, data: undefined });
   });
 
-  it("sets the password of the person named by verifyOtp, then sends them to sign in", async () => {
-    mocks.stateless.verifyOtp.mockResolvedValue({
-      data: { user: { id: "linked-user" }, session: { access_token: "tmp" } },
-      error: null,
-    });
-    expect(await redirectOf(choosePasswordFromLink(null, link()))).toBe("/login?password-saved=1");
-    expect(mocks.stateless.verifyOtp).toHaveBeenCalledWith({ token_hash: "hash123", type: "recovery" });
-    expect(mocks.admin.updateUserById).toHaveBeenCalledWith("linked-user", { password: "a-long-password", email_confirm: true });
-    expect(mocks.admin.rpc).toHaveBeenNthCalledWith(1, "approve_password_change", { p_user_id: "linked-user" });
-    expect(mocks.admin.rpc).toHaveBeenCalledWith("clear_must_change_password", { p_user_id: "linked-user" });
-    // A visitor signed in as someone else in this browser ends up signed out.
-    expect(mocks.cookieClient.signOut).toHaveBeenCalledWith({ scope: "local" });
-    expect(mocks.cookieClient.getUser).not.toHaveBeenCalled();
+  it("says so when the current password is wrong, before approving anything", async () => {
+    oneOffSignIn.mockResolvedValue({ data: {}, error: wrongPassword });
+    const result = await changePassword(null, change("a-new-password"));
+    expect(result).toMatchObject({ ok: false, fields: { current: expect.stringContaining("not your current password") } });
+    expect(rpc).not.toHaveBeenCalledWith("approve_password_change", expect.anything());
   });
 
-  it("refuses a link sent to an address that can't receive the school's mail", async () => {
-    mocks.stateless.verifyOtp.mockResolvedValue({
-      data: { user: { id: "linked-user" }, session: { access_token: "tmp" } },
-      error: null,
-    });
-    mocks.admin.profile.mockResolvedValue({ data: { email_deliverable: false }, error: null });
-    const result = await choosePasswordFromLink(null, link());
-    expect(result).toMatchObject({ ok: false, fields: { link: "expired" } });
-    expect(mocks.admin.rpc).not.toHaveBeenCalled();
-    expect(mocks.admin.updateUserById).not.toHaveBeenCalled();
-  });
-
-  it("shows the expired screen for a used or expired link", async () => {
-    mocks.stateless.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { code: "otp_expired", status: 403 } });
-    const result = await choosePasswordFromLink(null, link());
-    expect(result).toMatchObject({ ok: false, fields: { link: "expired" } });
-    expect(mocks.admin.updateUserById).not.toHaveBeenCalled();
-  });
-});
-
-describe("changeTemporaryPassword", () => {
-  const change = (extra: Record<string, string> = {}) =>
-    formOf({ current: "temp-password-1", password: "brand-new-password", repeat: "brand-new-password", ...extra });
-
-  it("sends signed-out visitors to sign in and active people home", async () => {
-    mocks.getAccount.mockResolvedValue(null);
-    expect(await redirectOf(changeTemporaryPassword(null, change()))).toBe("/login");
-    mocks.getAccount.mockResolvedValue(account());
-    expect(await redirectOf(changeTemporaryPassword(null, change()))).toBe("/student");
-  });
-
-  it("does not let a suspended person through", async () => {
-    mocks.getAccount.mockResolvedValue(account({ status: "suspended", must_change_password: true }));
-    expect(await redirectOf(changeTemporaryPassword(null, change()))).toBe("/account-paused");
-    expect(mocks.admin.updateUserById).not.toHaveBeenCalled();
-  });
-
-  it("refuses a wrong temporary password and changes nothing", async () => {
-    mocks.getAccount.mockResolvedValue(account({ must_change_password: true }));
-    mocks.stateless.signInWithPassword.mockResolvedValue({ error: { code: "invalid_credentials", status: 400 } });
-    const result = await changeTemporaryPassword(null, change());
-    expect(result).toMatchObject({ ok: false, fields: { current: expect.any(String) } });
-    expect(mocks.admin.updateUserById).not.toHaveBeenCalled();
-  });
-
-  it("sets the password, clears the flag, signs in again and goes home, in that order", async () => {
-    mocks.getAccount.mockResolvedValue(account({ must_change_password: true }));
-    mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
-    const order: string[] = [];
-    mocks.admin.updateUserById.mockImplementation(async () => (order.push("set"), { error: null }));
-    mocks.admin.rpc.mockImplementation(async (name: string) => (order.push(name), { error: null }));
-    mocks.authClient.signInWithPassword.mockImplementation(async () => (order.push("signin"), { error: null }));
-    expect(await redirectOf(changeTemporaryPassword(null, change()))).toBe("/");
-    expect(order).toEqual(["approve_password_change", "set", "clear_must_change_password", "signin"]);
-    expect(mocks.stateless.signInWithPassword).toHaveBeenCalledWith({
-      email: "riya@example.com",
-      password: "temp-password-1",
-    });
-  });
-
-  it("fails without signing in again when the flag cannot be cleared", async () => {
-    mocks.getAccount.mockResolvedValue(account({ must_change_password: true }));
-    mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
-    mocks.admin.rpc.mockImplementation(async (name: string) => ({
-      error: name === "clear_must_change_password" ? { code: "XX000", message: "boom" } : null,
-    }));
-    const result = await changeTemporaryPassword(null, change());
-    expect(result).toEqual({ ok: false, message: t("common.error_generic") });
-    expect(mocks.authClient.signInWithPassword).not.toHaveBeenCalled();
-  });
-
-  it("refuses a new password equal to the temporary one before asking Auth", async () => {
-    mocks.getAccount.mockResolvedValue(account({ must_change_password: true }));
-    const result = await changeTemporaryPassword(
-      null,
-      change({ password: "temp-password-1", repeat: "temp-password-1" }),
-    );
-    expect(result).toMatchObject({ ok: false, fields: { password: t("auth.force_change.error_same") } });
-    expect(mocks.stateless.signInWithPassword).not.toHaveBeenCalled();
-  });
-});
-
-describe("changeProfilePassword", () => {
-  it("changes the password without touching the temporary-password flag", async () => {
-    mocks.requireRole.mockResolvedValue(account());
-    mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
-    const result = await changeProfilePassword(
-      null,
-      formOf({ current: "old-password-1", password: "brand-new-password", repeat: "brand-new-password" }),
-    );
-    expect(result).toEqual({ ok: true, data: undefined });
-    expect(mocks.admin.updateUserById).toHaveBeenCalledWith("u1", { password: "brand-new-password", email_confirm: true });
-    expect(mocks.admin.rpc.mock.calls).toEqual([["approve_password_change", { p_user_id: "u1" }]]);
-  });
-
-  it("signs the person in again with the old password when the new one is refused", async () => {
-    mocks.requireRole.mockResolvedValue(account());
-    mocks.stateless.signInWithPassword.mockResolvedValue({ error: null });
-    mocks.authClient.signInWithPassword.mockResolvedValue({ error: null });
-    mocks.admin.updateUserById.mockResolvedValue({ error: { code: "weak_password", status: 422 } });
-    const result = await changeProfilePassword(
-      null,
-      formOf({ current: "old-password-1", password: "brand-new-password", repeat: "brand-new-password" }),
-    );
-    expect(result).toMatchObject({ ok: false, fields: { password: expect.any(String) } });
-    expect(mocks.authClient.signInWithPassword).toHaveBeenCalledWith({
-      email: "riya@example.com",
-      password: "old-password-1",
+  it("signs this device in again with the new password", async () => {
+    await changePassword(null, change("a-new-password"));
+    expect(signInWithPassword).toHaveBeenCalledWith({
+      email: "447700900123@login.example.com",
+      password: "a-new-password",
     });
   });
 });

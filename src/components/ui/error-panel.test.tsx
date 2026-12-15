@@ -14,18 +14,18 @@ test.each(["Failed to fetch", "NetworkError when attempting to fetch resource.",
   "says to check the connection after %j",
   (message) => {
     render(<ErrorPanel error={new TypeError(message)} retry={() => {}} />);
-    expect(screen.getByText(t("common.error_offline"))).toBeTruthy();
+    expect(screen.getByText(t("err.offline"))).toBeTruthy();
   },
 );
 
 test("says to check the connection when the phone knows it is offline", () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   render(<ErrorPanel error={new Error("anything")} retry={() => {}} />);
-  expect(screen.getByText(t("common.error_offline"))).toBeTruthy();
+  expect(screen.getByText(t("err.offline"))).toBeTruthy();
 });
 
 test("any other failure is ours, and its own text is never shown", () => {
   render(<ErrorPanel error={new TypeError("secret detail")} retry={() => {}} />);
-  expect(screen.getByText(t("common.error_generic"))).toBeTruthy();
+  expect(screen.getByText(t("err.generic"))).toBeTruthy();
   expect(screen.queryByText(/secret/)).toBeNull();
 });

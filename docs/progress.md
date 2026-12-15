@@ -6,8 +6,8 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 
 | Phase | Gate | State | Date |
 |---|---|---|---|
-| A. Scope | A: client signs off scope, login approach and wireframes | **Waiting for the client.** A.1–A.6 done; B.1 done early | 15 Dec 2026 |
-| B. Foundation | B | Not started | – |
+| A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
+| B. Foundation | B | In progress: B.1–B.9 done; Gate B waits for two owner decisions (see B.9) | 15 Dec 2026 |
 | C. Messaging | C | Not started | – |
 | D. Pilot and launch | D | Not started | – |
 
@@ -16,7 +16,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 | Task | Result |
 |---|---|
 | A.1 Login proposal | `docs/client/login-proposal.md`, also a private page for the owner to share |
-| A.2 Repo | Tag `homework-phase-2`; CLAUDE.md, decisions, progress updated; old specs, copy and matrix marked superseded. The stopped alert queue is on branch `homework-phase-3-alerts`. **Still to do:** rewrite the conventions skill (a note at its top says what still applies) |
+| A.2 Repo | Tag `homework-phase-2`; CLAUDE.md, decisions, progress updated; old specs, copy and matrix marked superseded. The stopped alert queue is on branch `homework-phase-3-alerts`. Conventions skill rewritten for the messaging app on 15 Dec 2026, with times in the viewer's zone (`<LocalTime>`) |
 | A.3 Specs | `.kiro/specs/messaging-app/`: 213 requirements in 15 modules, choices MC1–MC56, every requirement mapped to a task |
 | A.4 Matrix | `docs/rls-matrix.md`: 57 objects × 11 actors, 1,254 cells, 76 attacks; open only MO-01 (archived groups), MO-17 (groups of two), MO-19 (rechecked in B.2) |
 | A.5 Wireframes | `docs/wireframes/messaging/`: 9 screens, 107 states, checked at 375–1280 px |
@@ -25,7 +25,42 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 
 Specs and matrix use one set of function names (design.md section 20), checked by script on 15 Dec 2026.
 
-**Gate A questions for the client:** M1 personal passwords; M2 the letter for a child on a parent's phone; M5 history for new members; M7 / MO-01 whether members can still read an archived group; M9 hide only, no edit; M10 flag or block contact details; M11 legal advice on keeping everything; M17 numbers; MO-17 whether a group of two is allowed; spreadsheet import of about 940 people (not in scope); push for coordinators on flags; Arabic; the app's name; Android shows a dot, not a number, on the icon; the sender of a flagged message is not told.
+**Gate A questions for the client:** M1 personal passwords; M2 the letter for a child on a parent's phone; M5 history for new members; M7 / MO-01 whether members can still read an archived group; M9 hide only, no edit; M10 flag or block contact details; M11 legal advice on keeping everything; M17 numbers; MO-17 whether a group of two is allowed; spreadsheet import of about 940 people (not in scope); push for coordinators on flags; Arabic; the app's name; Android shows the number on the icon on the tested phone, though some launchers (Pixel-style) show only a dot; the sender of a flagged message is not told.
+
+**Gate A, 15 Dec 2026.** The owner said "Gate A is approved. Continue Building." with every decision as proposed: M1 personal passwords, M2 the letter, M5 full history for new members, M7 / MO-01 members lose an archived group, MO-17 groups of two allowed, M10 flag and do not block. This came through the session that ran the push spike, not directly to the building session; the owner can correct it here. The other Gate A questions (M11 legal advice, the app's name, Arabic, the spreadsheet import) stay open and do not block phase B.
+
+## Phase B
+
+| Task | Result |
+|---|---|
+| B.1 Login check | See phase A |
+| B.2 Schema, policies, functions | `081bdc1`. Nine migrations replace the homework schema; `db reset` and `db lint` clean; objects match design.md section 20. Differences from the specs: push endpoints must be on the FCM, Mozilla, Apple or WNS hosts with no port; `record_push_result` takes a fifth argument, the subscription ids that worked; `erase_content` is not built (phase D, if the client asks) |
+| B.3 Seed | `081bdc1`. 17 invented people, 4 groups, 11 messages, one flagged and hidden; smoke-tested over the REST API for each role |
+| B.4 Contracts and routing | `f5a7fe8`. Homework code removed; types, copy (741 keys), contracts, session, shell and proxy rebuilt. Type-check, lint, 149 unit tests and build pass. Login IDs use `isPossible()`, because `isValid()` refuses the reserved +44 7700 900xxx range |
+| A.2 Conventions skill | `ae8b4af`. Rewritten for the messaging app; times in the viewer's zone through `<LocalTime>` |
+| B.5 Database and API tests | `8e6cb78`. 927 pgTAP assertions from the matrix (10 to-do for `erase_content`, P1) and 56 API tests. The lead's run found a harness bug (a function in the select list was never evaluated) and one database bug: `my_account` answered a token whose session had ended; fixed in migration `20261216201000` |
+| B.6 Sign-in and profile | `a537a1e`. Phone and password, one message for a wrong number or password, failures counted per HMAC of the login ID, paused shown only after the right password, own password change. App name "Class Chat" until the client gives one |
+| B.7 Admin people | `6ab091d`. Create, edit, login change, reset, status, lead, parent links; only leads manage admins; a number search never reaches the address bar |
+| B.8 Admin groups | `d4bcaf1`. Groups, members (linked parents offered on add and remove), archive, restore, subject and class labels. A label's archive time now comes from the database clock |
+| B.9 Independent review | A new reviewer attacked the schema, policies, Auth and server actions on the local stack. No break of rules 1 and 3–8 in the database or server actions. Seven findings, below |
+
+**B.9 findings and what was done**
+
+1. *Medium, open (owner):* anyone can tell whether a phone number has an account: Auth's one-time-code and magic-link calls answer differently for a known login, and a wrong password takes about 0.1 s longer for a known one (K1, MO-19). Email codes and links are on locally, against G-config-02; the CLI can't switch them off, but the database already refuses those sessions (new API test). **Hosted:** turn off "Enable magic links and email OTP" in Auth settings (free; needs the owner's OK to touch the hosted project). The timing difference is Auth's own and stays an accepted K1 risk unless the owner decides otherwise.
+2. *Medium, partly fixed:* the lockout (10 failures in 15 minutes per login) lives only in our server, so a direct call to Auth with the public key bypasses it, leaving Auth's 30 tries per 5 minutes per IP. Fixed: the own-password change now counts wrong current passwords and respects the lockout. **Open (owner):** Supabase's password-verification hook would enforce it inside Auth, but needs the Team plan (paid); a CAPTCHA on Auth (Turnstile, free) is the other option, at some friction for families.
+3. *Low, fixed:* the push spike's unauthenticated send route, `spike-sw.js` and the proxy matcher entries were on this branch; removed. Production still serves them until the next deploy.
+4. *Low, follow-up C.3/C.4:* the contact flagger misses spelled-out and non-Latin digits, and push previews show the first line. Fix with C.3: broaden `contact_reasons` across Unicode digit classes, or show no message text in pushes.
+5. *Low, fixed:* after a failed password write, the one-minute approval stayed open for anyone holding the old password. Migration `20261216201100` adds `withdraw_password_change`, called by both password paths on failure.
+6. *Low, fixed ahead of the files task:* `keepUpload` now takes the server-chosen folder and refuses any other path before the move.
+7. *Low, accepted:* sign-in sends the first `x-forwarded-for` hop to Auth; safe on Vercel, which sets it. Recorded in `src/lib/supabase/auth.ts`.
+
+**Full check after the B.9 fixes, 15 Dec 2026:** typecheck, lint, 220 unit tests, 57 API tests (1 to-do), db reset, db lint, 927 pgTAP assertions, build and 34 browser tests pass. The browser tests now run on two workers: four left pages stuck loading on this machine.
+
+**Full check, 15 Dec 2026, on `8e6cb78`:** typecheck, lint, 226 unit tests, 56 API tests, db reset, db lint, 927 pgTAP assertions, build and 34 browser tests at phone and desktop size pass.
+
+**Follow-ups noted at the merges:** texts the builders wrote inline need copy keys (people, groups and profile screens); `archive` and `search` icons; the admin "Open" chat link and the flag badge on the groups list wait for phase C; the generated types show `login_suffix` and `email` as never null; Realtime drops the first broadcast after a database restart, so the chat screen must refetch on reconnect (C.2).
+
+**Push spike, 15 Dec 2026** (PR #4, tested by the owner on a real Android phone in Chrome and a real iPhone as a home-screen app on iOS 16.4+, against the production spike page): a notification sent while the phone was locked arrived on the lock screen of both; both showed the number on the app icon (`setAppBadge`, from the page and from the service worker on push). This lowers the risk for C.3 and covers half of Gate C's phone condition; Gate C still needs the real C.3 build to pass the same test. PR #4 lists the gotchas and the code to reuse. **Before the pilot:** the spike is removed from `replan-messaging` (B.9); set `VAPID_*` as project environment variables (C.3/D.1); today production serves the public spike routes and the VAPID keys are on that one deployment only.
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
@@ -146,6 +181,7 @@ Everything below this line is the record of the homework app, kept because most 
 
 ## To set on the hosted project (not in `config.toml`)
 
+- Turn off "Enable magic links and email OTP" in Auth's email provider (B.9, MO-19). Password sign-in is not affected.
 - Turn on Auth "IP address forwarding". Without it, the whole school shares one sign-in limit (30 tries in 5 minutes).
 - Copy the three email templates (needs our own mail sender). The link lifetime and sign-up settings are done.
 - Turn off Realtime "Allow public access". Leave only `public` among the exposed schemas.

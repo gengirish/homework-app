@@ -7,19 +7,18 @@ import { Alert } from "@/components/ui/feedback";
 import { PasswordField } from "@/components/ui/field";
 import { t } from "@/lib/copy";
 
-import { changeProfilePassword, changeTemporaryPassword } from "../actions";
+import { changePassword } from "../actions";
 
-/** Asks for the current password, then the new one twice. Used by the forced change and the profile. */
-export function ChangePasswordForm({ mode }: { mode: "forced" | "profile" }) {
-  const [state, action] = useActionState(mode === "forced" ? changeTemporaryPassword : changeProfilePassword, null);
+/** Asks for the current password, then the new one twice. Show-password ticks are in `PasswordField`. */
+export function ChangePasswordForm() {
+  const [state, action] = useActionState(changePassword, null);
   const fields = state && !state.ok ? state.fields : undefined;
-  const forced = mode === "forced";
 
   return (
-    <form className={forced ? "card" : undefined} action={action}>
+    <form action={action}>
       {state?.ok && (
         <Alert tone="ok">
-          <p>{t("auth.password.changed")}</p>
+          <p>{t("signin.change_password.success")}</p>
         </Alert>
       )}
       {state && !state.ok && !fields && (
@@ -27,34 +26,29 @@ export function ChangePasswordForm({ mode }: { mode: "forced" | "profile" }) {
           <p>{state.message}</p>
         </Alert>
       )}
-      {forced && (
-        <Alert tone="info" title="You signed in with a temporary password">
-          <p>{t("auth.force_change.intro")}</p>
-        </Alert>
-      )}
       <PasswordField
-        label={forced ? "Temporary password" : "Current password"}
+        label={t("signin.change_password.current")}
         name="current"
         autoComplete="current-password"
         required
         error={fields?.current}
       />
       <PasswordField
-        label="New password"
+        label={t("signin.change_password.new")}
         name="password"
         autoComplete="new-password"
         required
-        hint={t("auth.password.rules")}
+        hint={t("signin.change_password.rules")}
         error={fields?.password}
       />
       <PasswordField
-        label="Type the new password again"
+        label={t("signin.change_password.confirm")}
         name="repeat"
         autoComplete="new-password"
         required
         error={fields?.repeat}
       />
-      <SubmitButton block={forced}>{forced ? "Save and continue" : t("auth.force_change.submit")}</SubmitButton>
+      <SubmitButton>{t("signin.change_password.submit")}</SubmitButton>
     </form>
   );
 }

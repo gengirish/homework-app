@@ -6,7 +6,7 @@ import { t } from "@/lib/copy";
 export default function NotFound() {
   return (
     <AuthFrame>
-      <StateBox icon="info" title="Page not found" text={t("common.error_not_found")} heading="h1">
+      <StateBox icon="info" title="Page not found" text={t("err.not_found")} heading="h1">
         <ButtonLink href="/" variant="secondary">
           Go to my home page
         </ButtonLink>

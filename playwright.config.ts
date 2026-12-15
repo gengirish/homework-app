@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Not 3000: another local project may already be serving there.
-const port = 3100;
+// Not 3000: another local project may already be serving there. E2E_PORT picks another free port.
+const port = Number(process.env.E2E_PORT ?? 3100);
 const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
@@ -11,6 +11,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   // Signing in hashes a password, which is slow when this machine is short of memory.
   timeout: 90_000,
+  // Four workers at once left pages stuck loading on this shared machine (B.9 full check); two pass.
+  workers: process.env.CI ? undefined : 2,
   expect: { timeout: 15_000 },
   use: { baseURL, timezoneId: "Asia/Kolkata", locale: "en-IN", trace: "on-first-retry" },
   projects: [

@@ -2,26 +2,31 @@ import { z } from "zod";
 
 import { t } from "@/lib/copy";
 
-import { email, newPassword } from "./fields";
+import { loginIdShape, newPassword, withLoginId } from "./fields";
 
-const repeated = { password: newPassword, repeat: z.string() };
-const same = ({ password, repeat }: { password: string; repeat: string }) => password === repeat;
-const mismatch = { path: ["repeat"], message: t("auth.reset.new_error_mismatch") };
+/** Sign in with the country, the mobile number (with an optional letter, M2) and a password (M1). */
+export const signInForm = withLoginId(
+  z.object({
+    ...loginIdShape({ empty: t("signin.err.phone_empty"), format: t("signin.err.phone_format") }),
+    password: z.string().min(1, t("signin.err.password_empty")),
+  }),
+  t("signin.err.phone_format"),
+);
 
-export const signInForm = z.object({ email, password: z.string().min(1, "Enter your password.") });
+export type SignInInput = z.output<typeof signInForm>;
 
-export const resetRequestForm = z.object({ email });
-
-/** From an invite or reset email. The token is used up only when the form is sent. */
-export const linkPasswordForm = z
-  .object({ tokenHash: z.string().min(1), type: z.enum(["invite", "recovery"]), ...repeated })
-  .refine(same, mismatch);
-
-/** The forced change after a temporary password, and the change on the profile page. */
+/** The change on the profile page. The server also asks admins for 12 characters (M1). */
 export const changePasswordForm = z
-  .object({ current: z.string().min(1, "Enter your current password."), ...repeated })
-  .refine(same, mismatch)
+  .object({
+    current: z.string().min(1, t("signin.change_password.err_current")),
+    password: newPassword,
+    repeat: z.string(),
+  })
+  .refine(({ password, repeat }) => password === repeat, {
+    path: ["repeat"],
+    message: t("signin.change_password.err_mismatch"),
+  })
   .refine(({ current, password }) => current !== password, {
     path: ["password"],
-    message: t("auth.force_change.error_same"),
+    message: t("signin.change_password.err_same"),
   });

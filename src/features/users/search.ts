@@ -1,31 +1,40 @@
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import type { z } from "zod";
 
-/**
- * Makes text safe inside an ILIKE pattern: `\`, `%` and `_` match themselves, and `*` is dropped
- * because PostgREST reads it as a wildcard in its own filter syntax.
- */
-export function escapeLike(text: string): string {
-  return text.replace(/\*/g, "").replace(/[\\%_]/g, "\\$&");
+import type { PersonRow, peopleFilters } from "@/lib/contracts/people";
+
+export const PAGE_SIZE = 25;
+
+export type Filters = z.output<typeof peopleFilters>;
+
+/** True when the search looks like part of a phone number. Those never go in the address bar. */
+export function looksLikeNumber(q: string): boolean {
+  return q.replace(/\D/g, "").length >= 3;
 }
 
-/** "%text%" for ILIKE: anything that contains the text. */
-export const likePattern = (text: string): string => `%${escapeLike(text)}%`;
+const digitsOf = (text: string) => text.replace(/\D/g, "");
 
-/**
- * Wraps a value in double quotes for a PostgREST filter string, so that `,` `(` `)` and `.` inside it
- * are plain text. Inside quotes only `\` and `"` are special, and both are escaped.
- */
-export function quoteFilterValue(value: string): string {
-  return `"${value.replace(/[\\"]/g, "\\$&")}"`;
+/** Who matches a typed search: part of a name, or part of a number in any form (with or without the plus). */
+export function matchesSearch(person: PersonRow, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  if (person.full_name.toLowerCase().includes(needle) || person.display_name.toLowerCase().includes(needle)) return true;
+  const typedDigits = digitsOf(needle);
+  return typedDigits.length >= 3 && digitsOf(person.phone ?? "").includes(typedDigits);
 }
 
 /**
- * The `or` filter for the user list: names that contain the text, plus students whose email did
- * (`studentIds` come from `student_contacts`). Staff emails are not in the database, so they are not searched.
+ * Filters and pages the list. `ids` is how a number search is carried in the address: the people it
+ * found, never the number itself.
  */
-export function searchFilter(text: string, studentIds: string[]): string {
-  const parts = [`full_name.ilike.${quoteFilterValue(likePattern(text))}`];
-  const ids = studentIds.filter((value) => uuid.test(value));
-  if (ids.length > 0) parts.push(`id.in.(${ids.join(",")})`);
-  return parts.join(",");
+export function filterPeople(people: PersonRow[], filters: Filters, ids?: string[]) {
+  const matched = people.filter(
+    (person) =>
+      (!ids || ids.includes(person.person_id)) &&
+      (ids || matchesSearch(person, filters.q)) &&
+      (!filters.role || person.role === filters.role) &&
+      (!filters.status || person.status === filters.status),
+  );
+  const pages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+  const page = Math.min(filters.page, pages);
+  return { rows: matched.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: matched.length, page, pages };
 }

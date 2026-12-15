@@ -7,8 +7,8 @@ import { env } from "@/lib/env";
 import type { Database } from "./types";
 
 /**
- * Uses the secret key, which skips every row policy. Only the four modules in design.md section 5.3
- * may import this, and ESLint enforces it: accounts, WhatsApp, scheduled jobs and files.
+ * Uses the secret key, which skips every row policy. Only the modules in design.md section 1.2 may
+ * import this, and ESLint enforces it: accounts, files, the push sender and scheduled jobs.
  * Check the caller first, and take their id from the verified session, never from the request.
  */
 export function createAdminClient() {

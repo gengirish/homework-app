@@ -1,62 +1,41 @@
 -- Shared helpers and fixtures for the pgTAP suite. Include with:   \ir helpers.sqlinc
 -- (put it right after `begin;`; the extension ".sqlinc" keeps `supabase test db` from running it as a test).
 --
--- Everything lives in schema `t`, created inside the test's own transaction, so `rollback` removes it.
--- Written from docs/rls-matrix.md only. Nothing here reads the policies, helpers or triggers.
+-- Written from docs/rls-matrix.md only. Nothing here reads the policies, helpers, triggers or function bodies.
+-- Everything lives in schema t, created inside the test's own transaction, so rollback removes it.
 --
 -- ===== WHAT IT OFFERS =====================================================================
--- Ids        t.id('key') uuid, always the same for one key (prefix 7a700000). t.sid('key') the session id.
---            Test SQL may call t.id() while acting as any role. "Fixture rows" all have ids like '7a700000%',
---            so  `where id::text like '7a700000%'`  counts only the fixtures (the local seed may hold more rows).
--- Acting     t.act('key') / t.act('anon') / t.act('service') then t.back(). Prefixes on a key build a bad token:
---              'ghost:tA'   real user, session_id that has no row in auth.sessions
---              'nosid:tA'   real user, no session_id at all
---              'link:tA'    real user and session, but signed in with an emailed link instead of a password
---              'wrongsid:tA' real user, session_id of somebody else
---              'su'       the superuser connection itself (no role switch), for "as a superuser, check ..."
---              'service'  role service_role
---            Test files rarely call these directly; use the wrappers.
--- Running    t.run(who, sql)                 -> text. Rows (select) or rows changed (dml) as '3'; an error as
---                                               'E:42501', 'E:P0001:not_found' (message only for P0001), plus
---                                               ' detail=..' / ' hint=..' if the error carried any.
---            t.exec(who, sql, check_sql, snap_sql) does the same, but ALSO: runs check_sql as superuser after the
---            statement ('|' + its text result), and compares snap_sql (superuser, text) before and after
---            ('|same' or '|CHANGED'). Every call is undone afterwards (nothing persists), so tests can't leak.
---            In sql, the text %me% becomes the actor's uuid literal.
---            t.sweep(whos[], sql, check_sql, snap_sql) runs one statement as many people; returns the common
---            result, or 'MISMATCH ...' listing who got what.
--- Asserting  t.x(label, who, sql, expected)               -> TAP line (use as  select t.x(...);)
---            t.xs(label, whos[], sql, expected)           -> same for a group; fails if anyone differs
---            t.xe(label, who, sql, check_sql, snap_sql, expected)   -> full form of exec
---            t.xin(label, who, sql, allowed_results[])    -> passes if the result is any of the allowed ones
---            Extra who-values: 'authadmin' (NOT USABLE: the CLI test user is not a superuser and cannot SET ROLE supabase_auth_admin; use 'su'), 'meta:tA' (a token whose
---            user_metadata and app_metadata claim role admin). For Realtime policies, first run
---            select set_config('tap.topic', 'user:<uuid>', true);   (it becomes realtime.topic() while acting).
---            t.z(label, who, dml, snap_sql)               -> dml changes 0 rows with no error AND snapshot same
---            t.zs(label, whos[], dml, snap_sql)           -> same for a group
---            t.snap('public.classes')  query text that fingerprints a whole table (superuser view), for z/zs.
---            t.grp('SU') etc.: SU (9 people who can't act), SU_adm, SU_t, SU_st.
---            Labels start with the matrix id and role code, e.g. 'M-submissions-03/OT: text'.
--- People     adm, adm_susp, adm_deact, adm_temp
---            tA   assigned teacher (maths, class C section SA). Author of homework hw_pub, hw_pub2, hw_draft
---            tB   second maths teacher of the same section; responsible for nothing of tA's
---            tSci science teacher of section SA (teaches s1 a DIFFERENT subject only)
---            tNone teaches maths to section SB only (teaches s1 nothing)
---            tNew  direct maths assignment for s6 (overrides the class teachers); responsible for s6's copy of hw_pub
---            t_susp t_deact t_temp  suspended / deactivated / temporary-password teachers, each with a class assignment
---            s1 owner student (SA), s2 classmate (SA), s3 student of SB, s6 transferred student (SA, direct tNew)
---            st_susp st_deact st_temp  students (SA) suspended / deactivated / temporary password
--- Objects    classes: class (sections sa, sb), class2 (section sc2, nobody in it or assigned to it);
---            subjects: math, sci, free (nobody teaches free). s1 also has an ENDED stay in sb and tA an ENDED
---            assignment (a_tA_old, science, sb): ended rows count for nothing.
---            homework hw_pub (published, tA, maths, recipients s1 s2 s6(tNew) st_susp st_deact st_temp),
---            hw_pub2 (published, tA, recipients s1 s2), hw_draft (draft, tA, with 4 targets),
---            hw_other (published, tB, recipient s2), hw_sci (published, tSci, recipients s1 s2).
---            submissions: sub_s1_v1 (resubmit) sub_s1_v2 (submitted), sub_s2 (evaluated), sub_s6 (submitted),
---            sub_s1_d (draft, hw_pub2), sub_susp sub_deact sub_temp (drafts, hw_pub).
---            conversations c_open (tA,s1) c_closed (tA,s1 closed) c_s2 (tA,s2) c_sci (tSci,s1) c_su_*  ...
---            messages m1 m2 m_hidden m_flag m_erased m_att m_closed m_s2 ...  see the build section below.
--- Fixtures are built with session_replication_role = replica (triggers off) by the superuser, then switched back.
+-- Ids        t.id('key') uuid, always the same for one key (prefix 7a700000, version 8). t.sid('key') the session id.
+--            Fixture rows all have ids like '7a700000%'. The local seed may hold more rows; count fixtures only.
+-- Acting     t.act('key') then t.back(). Prefixes on a key build a bad token:
+--              'ghost:tG'    real user, session_id that has no row in auth.sessions
+--              'nosid:tG'    real user, no session_id at all
+--              'link:tG'     real user and session, but signed in with an emailed link instead of a password
+--              'wrongsid:tG' real user, session_id of somebody else
+--              'meta:tG'     real token whose user_metadata claims role admin
+--              'su'          the superuser connection itself (no role switch)
+--              'anon', 'service'  the roles anon and service_role
+-- Actors     t.codes('TG') the people behind a matrix actor code (section 2):
+--              AD coord        LD lead         TG tG           SG sG           PG pG
+--              OG oT oS oP     RM rmT rmS rmP  AR arT arS arP
+--              SU coord_susp lead_susp t_susp p_deact + ghost:tG nosid:tG link:tG wrongsid:tG + noprof (no profile)
+--              SU4 the four who have a profile but can't act   AN anon   SV service
+-- Running    t.run(who, sql)  -> text. Rows (select) or rows changed (dml) as '3'; an error as 'E:42501',
+--                               'E:P0001:not_found' (message only for P0001), plus ' detail=..' / ' hint=..' if it had any.
+--            t.val(who, expr) -> text: the value of a scalar SQL expression, run as who (same error format).
+--            t.exec(who, sql, check_sql, snap_sql): runs the statement, then check_sql as superuser ('|' + text) and
+--              compares snap_sql before and after ('|same' or '|CHANGED'). Everything is undone afterwards.
+--            t.sweep(whos[], sql, check_sql, snap_sql): one statement as many people; the common result or 'MISMATCH ...'.
+--            t.step(who, sql): runs a statement and KEEPS its effect (an error undoes that statement only).
+--            t.seq(label, expected, who, sql, who, sql ...): steps in order, results joined with '|', then everything is undone.
+--              who: 'setup' (superuser, triggers off) | 'val:x' (scalar as x) | 'run:x' (count as x, undone) |
+--                   'x' (kept, result shown) | '_x' (kept, result not shown).
+-- Asserting  t.x(label, who, sql, expected)      t.xs(label, whos[], sql, expected)     t.xsl(label, whos[], sql, 'like pattern')
+--            t.xe(label, who, sql, check_sql, snap_sql, expected)    t.xse(...) the same for many people
+--            t.xv(label, who, expr, expected)    t.xl(label, who, sql, pattern)        t.z / t.zs  (0 rows and nothing changed)
+--            t.xact(label, who, sql, action, expected)  the statement result, then how many NEW audit rows have that action
+--            t.xnoaud(label, who, sql, expected)  the statement result, then how many NEW audit rows exist at all
+--            For Realtime policies first run  select set_config('tap.topic', 'group:<uuid>', true);
 -- ===========================================================================================
 
 create schema t;
@@ -68,13 +47,16 @@ create function t.sid(k text) returns uuid language sql immutable as
 $$ select ('5e550000' || substr(md5('sess:' || k), 9, 24))::uuid $$;
 grant execute on function t.id(text), t.sid(text) to public;
 
-create function t.grp(g text) returns text[] language sql immutable as $$
-  select case g
-    when 'SU_adm' then array['adm_susp','adm_deact','adm_temp']
-    when 'SU_t'   then array['t_susp','t_deact','t_temp']
-    when 'SU_st'  then array['st_susp','st_deact','st_temp']
-    when 'SU'     then array['adm_susp','adm_deact','adm_temp','t_susp','t_deact','t_temp','st_susp','st_deact','st_temp']
+create function t.codes(c text) returns text[] language sql immutable as $$
+  select case c
+    when 'AD' then array['coord'] when 'LD' then array['lead']
+    when 'TG' then array['tG'] when 'SG' then array['sG'] when 'PG' then array['pG']
+    when 'OG' then array['oT','oS','oP'] when 'RM' then array['rmT','rmS','rmP'] when 'AR' then array['arT','arS','arP']
+    when 'SU4' then array['coord_susp','lead_susp','t_susp','p_deact']
+    when 'SU' then array['coord_susp','lead_susp','t_susp','p_deact','ghost:tG','nosid:tG','link:tG','wrongsid:tG','noprof']
+    when 'AN' then array['anon'] when 'SV' then array['service']
   end $$;
+create function t.grp(g text) returns text[] language sql immutable as $$ select t.codes(g) $$;
 
 create function t.act(who text) returns void language plpgsql as $$
 declare
@@ -92,9 +74,6 @@ begin
     end if;
     return;
   elsif who = 'su' then
-    return;   -- the test connection itself (superuser): no role switch
-  elsif who = 'authadmin' then
-    perform set_config('role', 'supabase_auth_admin', true);   -- the role GoTrue connects as
     return;
   elsif who = 'service' then
     perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -107,27 +86,23 @@ begin
   end if;
   v_sub := t.id(v_key);
   v_sid := t.sid(v_key);
-  v_claims := jsonb_build_object('sub', v_sub, 'role', 'authenticated', 'aud', 'authenticated',
+  v_claims := jsonb_build_object('sub', v_sub, 'role', 'authenticated', 'aud', 'authenticated', 'aal', 'aal1',
                                  'session_id', v_sid, 'amr', '[{"method": "password", "timestamp": 1}]'::jsonb);
   if who like 'ghost:%' then
     v_claims := jsonb_set(v_claims, '{session_id}', to_jsonb(t.sid('nobody-' || v_key)));
   elsif who like 'nosid:%' then
     v_claims := v_claims - 'session_id';
   elsif who like 'link:%' then
-    -- signed in with a link or code from an email, not with a password
     v_claims := jsonb_set(v_claims, '{amr}', '[{"method": "otp", "timestamp": 1}]');
   elsif who like 'meta:%' then
-    -- a user who has edited their own user_metadata to say they are an admin (M-auth-08)
-    v_claims := v_claims || jsonb_build_object('user_metadata', jsonb_build_object('role', 'admin', 'user_role', 'admin', 'is_admin', true),
+    v_claims := v_claims || jsonb_build_object('user_metadata', jsonb_build_object('role', 'admin', 'user_role', 'admin', 'is_admin', true, 'is_lead', true),
                                                'app_metadata', jsonb_build_object('role', 'admin'));
   elsif who like 'wrongsid:%' then
-    v_claims := jsonb_set(v_claims, '{session_id}',
-                          to_jsonb(t.sid(case when v_key = 'adm' then 'tA' else 'adm' end)));
+    v_claims := jsonb_set(v_claims, '{session_id}', to_jsonb(t.sid(case when v_key = 'lead' then 'coord' else 'lead' end)));
   end if;
   perform set_config('request.jwt.claims', v_claims::text, true);
   perform set_config('request.jwt.claim.sub', v_sub::text, true);
   perform set_config('role', 'authenticated', true);
-  -- Realtime policies read realtime.topic(); a test sets  select set_config('tap.topic', 'user:<uuid>', true);  first.
   if nullif(current_setting('tap.topic', true), '') is not null then
     perform set_config('realtime.topic', current_setting('tap.topic', true), true);
   end if;
@@ -163,13 +138,13 @@ begin
   begin
     perform t.act(who);
     if v_q ~* '^\s*(select|with|table|values)\M' then
-      execute 'select count(*) from (' || v_q || ') as q__' into v_n;
+      execute 'select count(length(q__::text)) from (' || v_q || ') as q__' into v_n;  -- the cast makes every column run (count(*) alone lets the planner skip them)
     else
       execute v_q;
       get diagnostics v_n = row_count;
     end if;
     perform t.back();
-    execute 'set constraints all immediate';   -- deferred triggers (e.g. closing conversations) run now
+    execute 'set constraints all immediate';
     v_res := v_n::text;
     if v_chk is not null then
       execute v_chk into v_c;
@@ -197,6 +172,35 @@ end $$;
 
 create function t.run(who text, q text) returns text language sql as $$ select t.exec(who, q, null, null) $$;
 
+-- the value of a scalar expression, run as who; its effects are undone
+create function t.val(who text, expr text) returns text language plpgsql as $$
+declare
+  v_q text := 'select (' || replace(expr, '%me%', t.uid_of(who)) || ')::text';
+  v text;
+  v_st text;
+  v_msg text;
+  v_det text;
+  v_hnt text;
+begin
+  begin
+    perform t.act(who);
+    execute v_q into v;
+    perform t.back();
+    raise exception '%', coalesce(v, 'NULL') using errcode = 'TP001';
+  exception
+    when sqlstate 'TP001' then
+      get stacked diagnostics v_msg = message_text;
+      v := v_msg;
+    when others then
+      get stacked diagnostics v_st = returned_sqlstate, v_msg = message_text, v_det = pg_exception_detail, v_hnt = pg_exception_hint;
+      v := 'E:' || v_st || case when v_st = 'P0001' then ':' || v_msg else '' end
+           || case when v_st = 'P0001' and coalesce(v_det, '') <> '' then ' detail=' || v_det else '' end
+           || case when v_st = 'P0001' and coalesce(v_hnt, '') <> '' then ' hint=' || v_hnt else '' end;
+  end;
+  perform t.back();
+  return v;
+end $$;
+
 create function t.sweep(whos text[], q text, chk text default null, snap text default null) returns text
 language plpgsql as $$
 declare
@@ -217,275 +221,38 @@ end $$;
 
 create function t.x(label text, who text, q text, expected text) returns text language plpgsql as $$
 begin return is(t.run(who, q), expected, label); end $$;
--- t.xin: the result must be one of several allowed answers (used where the matrix leaves the exact refusal open)
-create function t.xin(label text, who text, q text, allowed text[]) returns text language plpgsql as $$
-declare v text := t.run(who, q);
-begin return ok(v = any(allowed), label || ' [got ' || v || ', allowed ' || array_to_string(allowed, ' or ') || ']'); end $$;
 create function t.xs(label text, whos text[], q text, expected text) returns text language plpgsql as $$
 begin return is(t.sweep(whos, q), expected, label); end $$;
 create function t.xe(label text, who text, q text, chk text, snap text, expected text) returns text language plpgsql as $$
 begin return is(t.exec(who, q, chk, snap), expected, label); end $$;
 create function t.xse(label text, whos text[], q text, chk text, snap text, expected text) returns text language plpgsql as $$
 begin return is(t.sweep(whos, q, chk, snap), expected, label); end $$;
+create function t.xv(label text, who text, expr text, expected text) returns text language plpgsql as $$
+begin return is(t.val(who, expr), expected, label); end $$;
+create function t.xl(label text, who text, q text, pat text) returns text language plpgsql as $$
+declare v text := t.run(who, q);
+begin return ok(v like pat, label || ' [got ' || v || ', want like ' || pat || ']'); end $$;
+create function t.xsl(label text, whos text[], q text, pat text) returns text language plpgsql as $$
+declare v text := t.sweep(whos, q);
+begin return ok(v like pat, label || ' [got ' || v || ', want like ' || pat || ']'); end $$;
 create function t.z(label text, who text, q text, snap text) returns text language plpgsql as $$
 begin return is(t.exec(who, q, null, snap), '0|same', label); end $$;
 create function t.zs(label text, whos text[], q text, snap text) returns text language plpgsql as $$
 begin return is(t.sweep(whos, q, null, snap), '0|same', label); end $$;
 
--- ===== FIXTURES ============================================================================
--- Snapshot query for "the row didn't change": t.snap('public.classes') is a query text for exec/z/zs.
+create function t.xsin(label text, whos text[], q text, allowed text[]) returns text language plpgsql as $$
+declare v text := t.sweep(whos, q);
+begin return ok(v = any(allowed), label || ' [got ' || v || ', allowed ' || array_to_string(allowed, ' or ') || ']'); end $$;
+-- Realtime: set the topic the policy will see, then read the fixture broadcast (payload tap = 1) or presence row (tap = 2)
+create function t.rt(label text, whos text[], topic text, expected text, what int default 1) returns text language plpgsql as $$
+begin
+  perform set_config('tap.topic', topic, true);
+  return is(t.sweep(whos, 'select 1 from realtime.messages where payload->>''tap'' = ''' || what || ''''), expected, label || ' [topic ' || coalesce(topic, 'null') || ']');
+end $$;
+
+-- query text that fingerprints a whole table (superuser view)
 create function t.snap(tbl text) returns text language sql immutable as $$
   select 'select coalesce(md5(string_agg(x::text, '','' order by x::text)), '''') from ' || tbl || ' x' $$;
-
-create function t.hours_ago(n int) returns timestamptz language sql stable as $$ select now() - make_interval(hours => n) $$;
-
--- New functions are not executable by anyone by default in this project (M-config-03), and the helpers
--- run while the role is switched, so open the whole schema.
-grant execute on all functions in schema t to public;
-
-set local session_replication_role = replica;
-
-create temp table t_people (k text primary key, role text, full_name text, status text, temp boolean);
-insert into t_people values
-  ('adm', 'admin', 'Tap Admin', 'active', false),
-  ('adm_susp', 'admin', 'Tap Admin Suspended', 'suspended', false),
-  ('adm_deact', 'admin', 'Tap Admin Deactivated', 'deactivated', false),
-  ('adm_temp', 'admin', 'Tap Admin Temp', 'active', true),
-  ('tA', 'teacher', 'Tap Teacher A', 'active', false),
-  ('tB', 'teacher', 'Tap Teacher B', 'active', false),
-  ('tSci', 'teacher', 'Tap Teacher Science', 'active', false),
-  ('tNone', 'teacher', 'Tap Teacher None', 'active', false),
-  ('tNew', 'teacher', 'Tap Teacher New', 'active', false),
-  ('t_susp', 'teacher', 'Tap Teacher Suspended', 'suspended', false),
-  ('t_deact', 'teacher', 'Tap Teacher Deactivated', 'deactivated', false),
-  ('t_temp', 'teacher', 'Tap Teacher Temp', 'active', true),
-  ('s1', 'student', 'Tap Student One', 'active', false),
-  ('s2', 'student', 'Tap Student Two', 'active', false),
-  ('s3', 'student', 'Tap Student Three', 'active', false),
-  ('s6', 'student', 'Tap Student Six', 'active', false),
-  ('st_susp', 'student', 'Tap Student Suspended', 'suspended', false),
-  ('st_deact', 'student', 'Tap Student Deactivated', 'deactivated', false),
-  ('st_temp', 'student', 'Tap Student Temp', 'active', true);
-
-insert into auth.users (
-  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-  confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current,
-  reauthentication_token, phone_change, phone_change_token)
-select '00000000-0000-0000-0000-000000000000', t.id(k), 'authenticated', 'authenticated',
-       'tap-' || lower(k) || '@example.com', 'x', now(),
-       '{"provider": "email", "providers": ["email"]}', '{}', now(), now(),
-       '', '', '', '', '', '', '', ''
-from t_people;
-
-insert into auth.sessions (id, user_id, created_at, updated_at)
-select t.sid(k), t.id(k), now(), now() from t_people;
-
-insert into public.profiles (id, role, full_name, first_name, status, must_change_password)
-select t.id(k), role::public.user_role, full_name, split_part(full_name, ' ', 2), status::public.user_status, temp
-from t_people;
-
-insert into public.student_contacts (student_id, email, phone, address, guardian_name, guardian_phone)
-select t.id(k), 'tap-' || lower(k) || '@example.com', '+91900000' || lpad(row_number() over (order by k)::text, 4, '0'),
-       'Example Road, Pune', 'Guardian of ' || k, '+91910000' || lpad(row_number() over (order by k)::text, 4, '0')
-from t_people where role = 'student';
-
-insert into public.classes (id, name, academic_year) values
-  (t.id('class'), 'Tap Class', '2099-00'),
-  (t.id('class2'), 'Tap Class Two', '2099-00');      -- nobody is a member of it or assigned to it
-insert into public.sections (id, class_id, name) values
-  (t.id('sa'), t.id('class'), 'TapA'), (t.id('sb'), t.id('class'), 'TapB'),
-  (t.id('sc2'), t.id('class2'), 'TapC');
-insert into public.subjects (id, name) values
-  (t.id('math'), 'Tap Maths'), (t.id('sci'), 'Tap Science'),
-  (t.id('free'), 'Tap Free');                        -- nobody teaches it
-
-insert into public.class_members (id, student_id, class_id, section_id, roll_number, created_by) values
-  (t.id('cm_s1'), t.id('s1'), t.id('class'), t.id('sa'), 91, t.id('adm')),
-  (t.id('cm_s2'), t.id('s2'), t.id('class'), t.id('sa'), 92, t.id('adm')),
-  (t.id('cm_s6'), t.id('s6'), t.id('class'), t.id('sa'), 93, t.id('adm')),
-  (t.id('cm_susp'), t.id('st_susp'), t.id('class'), t.id('sa'), 94, t.id('adm')),
-  (t.id('cm_deact'), t.id('st_deact'), t.id('class'), t.id('sa'), 95, t.id('adm')),
-  (t.id('cm_temp'), t.id('st_temp'), t.id('class'), t.id('sa'), 96, t.id('adm')),
-  (t.id('cm_s3'), t.id('s3'), t.id('class'), t.id('sb'), 91, t.id('adm'));
--- one stay that has ended (history is admin-only reading for everybody else's rules)
-insert into public.class_members (id, student_id, class_id, section_id, roll_number, started_at, ended_at, created_by) values
-  (t.id('cm_s1_old'), t.id('s1'), t.id('class'), t.id('sb'), 80, now() - interval '30 days', now() - interval '20 days', t.id('adm'));
-
-insert into public.teacher_assignments (id, teacher_id, subject_id, class_id, section_id, student_id, created_by) values
-  (t.id('a_tA'), t.id('tA'), t.id('math'), t.id('class'), t.id('sa'), null, t.id('adm')),
-  (t.id('a_tB'), t.id('tB'), t.id('math'), t.id('class'), t.id('sa'), null, t.id('adm')),
-  (t.id('a_tSci'), t.id('tSci'), t.id('sci'), t.id('class'), t.id('sa'), null, t.id('adm')),
-  (t.id('a_tNone'), t.id('tNone'), t.id('math'), t.id('class'), t.id('sb'), null, t.id('adm')),
-  (t.id('a_tNew'), t.id('tNew'), t.id('math'), null, null, t.id('s6'), t.id('adm')),
-  (t.id('a_susp'), t.id('t_susp'), t.id('math'), t.id('class'), t.id('sa'), null, t.id('adm')),
-  (t.id('a_deact'), t.id('t_deact'), t.id('math'), t.id('class'), t.id('sa'), null, t.id('adm')),
-  (t.id('a_temp'), t.id('t_temp'), t.id('math'), t.id('class'), t.id('sa'), null, t.id('adm'));
--- an assignment that has ended (only admins may read it)
-insert into public.teacher_assignments (id, teacher_id, subject_id, class_id, section_id, started_at, ended_at, created_by) values
-  (t.id('a_tA_old'), t.id('tA'), t.id('sci'), t.id('class'), t.id('sb'), now() - interval '30 days', now() - interval '10 days', t.id('adm'));
-
-insert into public.groups (id, teacher_id, subject_id, name) values
-  (t.id('g_tA'), t.id('tA'), t.id('math'), 'Tap group A'),
-  (t.id('g_tA2'), t.id('tA'), t.id('math'), 'Tap group A2'),
-  (t.id('g_tB'), t.id('tB'), t.id('math'), 'Tap group B'),
-  (t.id('g_susp'), t.id('t_susp'), t.id('math'), 'Tap group susp'),
-  (t.id('g_deact'), t.id('t_deact'), t.id('math'), 'Tap group deact'),
-  (t.id('g_temp'), t.id('t_temp'), t.id('math'), 'Tap group temp');
-insert into public.group_members (group_id, student_id) values
-  (t.id('g_tA'), t.id('s1')),
-  (t.id('g_tA'), t.id('s6')),   -- s6 now belongs to tNew: the row stays, tA can't see it
-  (t.id('g_tB'), t.id('s2'));
-
--- homework
-insert into public.homework (id, teacher_id, subject_id, title, instructions, pdf_path, pdf_size, deadline, max_marks, status, published_at) values
-  (t.id('hw_pub'), t.id('tA'), t.id('math'), 'Tap published', 'Do it', t.id('hw_pub') || '/' || t.id('pdf_pub') || '.pdf', 1000, now() + interval '7 days', 10, 'published', now() - interval '1 day'),
-  (t.id('hw_pub2'), t.id('tA'), t.id('math'), 'Tap published 2', 'Do it too', t.id('hw_pub2') || '/' || t.id('pdf_pub2') || '.pdf', 1000, now() + interval '7 days', 10, 'published', now() - interval '1 day'),
-  (t.id('hw_other'), t.id('tB'), t.id('math'), 'Tap other', 'B work', t.id('hw_other') || '/' || t.id('pdf_other') || '.pdf', 1000, now() + interval '7 days', 10, 'published', now() - interval '1 day'),
-  (t.id('hw_sci'), t.id('tSci'), t.id('sci'), 'Tap science', 'Sci work', t.id('hw_sci') || '/' || t.id('pdf_sci') || '.pdf', 1000, now() + interval '7 days', 10, 'published', now() - interval '1 day');
-insert into public.homework (id, teacher_id, subject_id, title, instructions, deadline, max_marks) values
-  (t.id('hw_draft'), t.id('tA'), t.id('math'), 'Tap draft', 'Not yet', now() + interval '7 days', 10);
--- draft homework of the three teachers who can't act
-insert into public.homework (id, teacher_id, subject_id, title) values
-  (t.id('hw_susp'), t.id('t_susp'), t.id('math'), 'Tap draft susp'),
-  (t.id('hw_deact'), t.id('t_deact'), t.id('math'), 'Tap draft deact'),
-  (t.id('hw_temp'), t.id('t_temp'), t.id('math'), 'Tap draft temp');
-
-insert into public.homework_targets (id, homework_id, class_id, section_id, group_id, student_id) values
-  (t.id('tg_pub'), t.id('hw_pub'), t.id('class'), t.id('sa'), null, null),
-  (t.id('tg_d_class'), t.id('hw_draft'), t.id('class'), t.id('sa'), null, null),
-  (t.id('tg_d_s1'), t.id('hw_draft'), null, null, null, t.id('s1')),
-  (t.id('tg_d_s6'), t.id('hw_draft'), null, null, null, t.id('s6')),
-  (t.id('tg_d_grp'), t.id('hw_draft'), null, null, t.id('g_tA'), null);
-
-insert into public.homework_recipients (homework_id, student_id, teacher_id, due_at) values
-  (t.id('hw_pub'), t.id('s1'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_pub'), t.id('s2'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_pub'), t.id('s6'), t.id('tNew'), now() + interval '7 days'),   -- moved to the new teacher
-  (t.id('hw_pub'), t.id('st_susp'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_pub'), t.id('st_deact'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_pub'), t.id('st_temp'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_pub2'), t.id('s1'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_pub2'), t.id('s2'), t.id('tA'), now() + interval '7 days'),
-  (t.id('hw_other'), t.id('s2'), t.id('tB'), now() + interval '7 days'),
-  (t.id('hw_sci'), t.id('s1'), t.id('tSci'), now() + interval '7 days'),
-  (t.id('hw_sci'), t.id('s2'), t.id('tSci'), now() + interval '7 days');
-
-insert into public.submissions (id, homework_id, student_id, version, status, due_at, submitted_at, is_late) values
-  (t.id('sub_s1_v1'), t.id('hw_pub'), t.id('s1'), 1, 'resubmit', now() + interval '7 days', now() - interval '3 hours', false),
-  (t.id('sub_s1_v2'), t.id('hw_pub'), t.id('s1'), 2, 'submitted', now() + interval '7 days', now() - interval '1 hour', false),
-  (t.id('sub_s2'), t.id('hw_pub'), t.id('s2'), 1, 'evaluated', now() + interval '7 days', now() - interval '2 hours', false),
-  (t.id('sub_s6'), t.id('hw_pub'), t.id('s6'), 1, 'submitted', now() + interval '7 days', now() - interval '2 hours', false),
-  (t.id('sub_s1_d'), t.id('hw_pub2'), t.id('s1'), 1, 'draft', now() + interval '7 days', null, false),
-  (t.id('sub_susp'), t.id('hw_pub'), t.id('st_susp'), 1, 'draft', now() + interval '7 days', null, false),
-  (t.id('sub_deact'), t.id('hw_pub'), t.id('st_deact'), 1, 'draft', now() + interval '7 days', null, false),
-  (t.id('sub_temp'), t.id('hw_pub'), t.id('st_temp'), 1, 'draft', now() + interval '7 days', null, false);
-
-insert into public.submission_files (id, submission_id, position, path, mime, size) values
-  (t.id('f_s1_v1'), t.id('sub_s1_v1'), 1, t.id('hw_pub') || '/' || t.id('s1') || '/1/' || t.id('o_s1_v1') || '.pdf', 'application/pdf', 500),
-  (t.id('f_s1_v2'), t.id('sub_s1_v2'), 1, t.id('hw_pub') || '/' || t.id('s1') || '/2/' || t.id('o_s1_v2') || '.pdf', 'application/pdf', 500),
-  (t.id('f_s2'), t.id('sub_s2'), 1, t.id('hw_pub') || '/' || t.id('s2') || '/1/' || t.id('o_s2') || '.pdf', 'application/pdf', 500),
-  (t.id('f_s6'), t.id('sub_s6'), 1, t.id('hw_pub') || '/' || t.id('s6') || '/1/' || t.id('o_s6') || '.pdf', 'application/pdf', 500),
-  (t.id('f_d1'), t.id('sub_s1_d'), 1, t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('o_d1') || '.pdf', 'application/pdf', 500),
-  (t.id('f_d2'), t.id('sub_s1_d'), 2, t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('o_d2') || '.png', 'image/png', 500),
-  (t.id('f_susp'), t.id('sub_susp'), 1, t.id('hw_pub') || '/' || t.id('st_susp') || '/1/' || t.id('o_susp') || '.pdf', 'application/pdf', 500),
-  (t.id('f_deact'), t.id('sub_deact'), 1, t.id('hw_pub') || '/' || t.id('st_deact') || '/1/' || t.id('o_deact') || '.pdf', 'application/pdf', 500),
-  (t.id('f_temp'), t.id('sub_temp'), 1, t.id('hw_pub') || '/' || t.id('st_temp') || '/1/' || t.id('o_temp') || '.pdf', 'application/pdf', 500);
-
-insert into public.evaluations (id, submission_id, teacher_id, marks, grade, feedback, revised_deadline, published_at, corrected_at) values
-  (t.id('ev_s1_v1'), t.id('sub_s1_v1'), t.id('tA'), null, null, 'Please redo', now() + interval '5 days', now() - interval '2 hours', null),   -- returned
-  (t.id('ev_s1_v2'), t.id('sub_s1_v2'), t.id('tA'), 7, 'B', 'draft feedback', null, null, null),                                              -- saved, not published
-  (t.id('ev_s2'), t.id('sub_s2'), t.id('tA'), 8, 'A', 'Good', null, now() - interval '1 hour', null),                                          -- published
-  (t.id('ev_s6'), t.id('sub_s6'), t.id('tNew'), 5, 'C', 'saved by new teacher', null, null, null);
-
--- chat
-insert into public.conversations (id, teacher_id, student_id, last_message_at, closed_at) values
-  (t.id('c_open'), t.id('tA'), t.id('s1'), now(), null),
-  (t.id('c_closed'), t.id('tA'), t.id('s1'), now() - interval '20 days', now() - interval '10 days'),
-  (t.id('c_s2'), t.id('tA'), t.id('s2'), now(), null),
-  (t.id('c_sci'), t.id('tSci'), t.id('s1'), now(), null),
-  (t.id('c_s6'), t.id('tNew'), t.id('s6'), now(), null),
-  (t.id('c_su_tsusp'), t.id('t_susp'), t.id('s2'), now(), null),
-  (t.id('c_su_tdeact'), t.id('t_deact'), t.id('s2'), now(), null),
-  (t.id('c_su_ttemp'), t.id('t_temp'), t.id('s2'), now(), null),
-  (t.id('c_su_stsusp'), t.id('tA'), t.id('st_susp'), now(), null),
-  (t.id('c_su_stdeact'), t.id('tA'), t.id('st_deact'), now(), null),
-  (t.id('c_su_sttemp'), t.id('tA'), t.id('st_temp'), now(), null);
-
-insert into public.messages (id, conversation_id, sender_id, body, attachment_path, attachment_mime, attachment_size, hidden_at, hidden_by, hidden_reason, erased_at) values
-  (t.id('m1'), t.id('c_open'), t.id('s1'), 'hello teacher', null, null, null, null, null, null, null),
-  (t.id('m2'), t.id('c_open'), t.id('tA'), 'hello student', null, null, null, null, null, null, null),
-  (t.id('m_hidden'), t.id('c_open'), t.id('s1'), 'secret hidden words', null, null, null, now() - interval '1 hour', t.id('adm'), 'rude', null),
-  (t.id('m_flag'), t.id('c_open'), t.id('s1'), 'call me on 9812345678', null, null, null, null, null, null, null),
-  (t.id('m_erased'), t.id('c_open'), t.id('tA'), null, null, null, null, null, null, null, now() - interval '1 hour'),
-  (t.id('m_att'), t.id('c_open'), t.id('s1'), 'see file', t.id('c_open') || '/' || t.id('o_att') || '.pdf', 'application/pdf', 500, null, null, null, null),
-  (t.id('m_hatt'), t.id('c_open'), t.id('s1'), 'hidden file', t.id('c_open') || '/' || t.id('o_hatt') || '.pdf', 'application/pdf', 500, now() - interval '1 hour', t.id('adm'), 'bad file', null),
-  (t.id('m_closed'), t.id('c_closed'), t.id('s1'), 'old chat message', null, null, null, null, null, null, null),
-  (t.id('m_s2'), t.id('c_s2'), t.id('s2'), 'hi from s2', null, null, null, null, null, null, null),
-  (t.id('m_sci'), t.id('c_sci'), t.id('s1'), 'to the science teacher', null, null, null, null, null, null, null);
-insert into public.message_flags (message_id, reasons, reviewed_at, reviewed_by, outcome) values
-  (t.id('m_flag'), array['phone'], null, null, null),
-  (t.id('m_hidden'), array['link'], now() - interval '1 hour', t.id('adm'), 'hidden');
-
--- notifications: one for each person, two for s1
-insert into public.notifications (id, user_id, type, payload, dedupe_key)
-select t.id('n_' || k), t.id(k), 'new_homework', jsonb_build_object('homework_id', t.id('hw_pub')), 'tap-' || k from t_people;
-insert into public.notifications (id, user_id, type, payload, dedupe_key, read_at) values
-  (t.id('n_s1_b'), t.id('s1'), 'evaluated', jsonb_build_object('submission_id', t.id('sub_s2')), 'tap-s1-b', now());
-
-insert into public.whatsapp_log (id, homework_id, student_id, template, status) values
-  (t.id('w_s1'), t.id('hw_pub'), t.id('s1'), 'tap_template', 'queued'),
-  (t.id('w_s2'), t.id('hw_pub'), t.id('s2'), 'tap_template', 'sent');
-
-insert into public.audit_log (actor_id, action, entity, entity_id, after) values
-  (t.id('adm'), 'tap.fixture', 'homework', t.id('hw_pub')::text, '{"k":1}'),
-  (null, 'tap.fixture', 'homework', t.id('hw_draft')::text, '{"k":2}');
-
--- storage objects, one per linked file and one that nothing links to
-insert into storage.objects (id, bucket_id, name, metadata)
-select t.id('obj:' || n), b, n, '{"size": 500}'::jsonb from (values
-  ('homework-pdfs', t.id('hw_pub') || '/' || t.id('pdf_pub') || '.pdf'),
-  ('homework-pdfs', t.id('hw_draft') || '/' || t.id('pdf_draft') || '.pdf'),
-  ('homework-pdfs', t.id('hw_pub') || '/' || t.id('pdf_orphan') || '.pdf'),
-  ('submission-files', t.id('hw_pub') || '/' || t.id('s1') || '/2/' || t.id('o_s1_v2') || '.pdf'),
-  ('submission-files', t.id('hw_pub2') || '/' || t.id('s1') || '/1/' || t.id('o_d1') || '.pdf'),
-  ('submission-files', t.id('hw_pub') || '/' || t.id('s2') || '/1/' || t.id('o_s2') || '.pdf'),
-  ('submission-files', t.id('hw_pub') || '/' || t.id('s1') || '/1/' || t.id('o_orphan') || '.pdf'),
-  ('chat-attachments', t.id('c_open') || '/' || t.id('o_att') || '.pdf'),
-  ('chat-attachments', t.id('c_open') || '/' || t.id('o_hatt') || '.pdf'),
-  ('chat-attachments', t.id('c_open') || '/' || t.id('o_orphan') || '.pdf')
-) as o (b, n);
-
-set local session_replication_role = origin;
-drop table t_people;
-
--- ===== END OF FIXTURES =====================================================================
-
--- ===== ADDED BY TASK 1.4b (test files 70 to 99). Nothing above this line was changed. ============
--- t.codes('OT')                 people behind a role code of the matrix: AD adm, AT tA, OT tB/tSci/tNone, OS s1, XS s2/s3, SU the nine, AN anon
--- t.deny(id, sql, roles, ans)   one assertion per role code in `roles` (space separated): all its people get `ans`
---                               (default P0001 not_found; the code AN always expects 42501). Labels: '<id>/<CODE>: ...'
--- t.step(who, sql)              runs one statement as `who` and KEEPS its effect (unlike t.exec); returns the row count, or
---                               'E:<state>[:<message>]' when it failed (that statement alone is undone). Use it to run the
---                               steps of a time case in order, then check access with t.x(...) between and after the steps.
--- t.xaud(label, who, sql, ent, expected)   result of the statement, then 'true'/'false': did it write at least one NEW audit_log
---                               row that names `ent` (in entity_id, before or after)? expected like '1|true'
--- t.xnoaud(label, who, sql, expected)      same, but expected '<n>|<number of NEW audit rows, any>'
--- t.mkuser(key, role, status, temp)        one more person, built like the fixture people (t.id(key), t.sid(key))
--- t.setup(sql)                  runs sql as the superuser with triggers off (to build a state that has no function to build it)
-create function t.codes(c text) returns text[] language sql immutable as $$
-  select case c when 'AD' then array['adm'] when 'AT' then array['tA'] when 'OT' then array['tB','tSci','tNone']
-    when 'OS' then array['s1'] when 'XS' then array['s2','s3'] when 'SU' then t.grp('SU') when 'AN' then array['anon'] end $$;
-
-create function t.deny(id text, q text, roles text default 'AD AT OT OS XS SU AN', ans text default 'E:P0001:not_found')
-returns setof text language plpgsql as $$
-declare c text;
-begin
-  foreach c in array string_to_array(roles, ' ') loop
-    return next t.xs(id || '/' || c || ': ' || case when c = 'AN' then 'signed out, no EXECUTE grant' else 'refused with the same error as a missing target' end,
-                     t.codes(c), q, case when c = 'AN' then 'E:42501' else ans end);
-  end loop;
-end $$;
 
 create function t.step(who text, q text) returns text language plpgsql as $$
 declare v_q text := replace(q, '%me%', t.uid_of(who)); v_n bigint; v_st text; v_msg text;
@@ -493,7 +260,7 @@ begin
   begin
     perform t.act(who);
     if v_q ~* '^\s*(select|with|table|values)\M' then
-      execute 'select count(*) from (' || v_q || ') as q__' into v_n;
+      execute 'select count(length(q__::text)) from (' || v_q || ') as q__' into v_n;  -- the cast makes every column run (count(*) alone lets the planner skip them)
     else
       execute v_q; get diagnostics v_n = row_count;
     end if;
@@ -507,21 +274,6 @@ begin
   end;
 end $$;
 
-create function t.xaud(label text, who text, q text, ent text, expected text) returns text language plpgsql as $$
-declare mx bigint;
-begin
-  select coalesce(max(id), 0) into mx from public.audit_log;
-  return is(t.exec(who, q, format($c$select (count(*) > 0)::text from public.audit_log where id > %s and (entity_id = %L or before::text like %L or after::text like %L)$c$,
-                                  mx, ent, '%' || ent || '%', '%' || ent || '%')), expected, label);
-end $$;
-
-create function t.xnoaud(label text, who text, q text, expected text) returns text language plpgsql as $$
-declare mx bigint;
-begin
-  select coalesce(max(id), 0) into mx from public.audit_log;
-  return is(t.exec(who, q, format($c$select count(*)::text from public.audit_log where id > %s$c$, mx)), expected, label);
-end $$;
-
 create function t.setup(q text) returns void language plpgsql as $$
 begin
   execute 'set local session_replication_role = replica';
@@ -529,34 +281,69 @@ begin
   execute 'set local session_replication_role = origin';
 end $$;
 
-create function t.mkuser(k text, r text, st text default 'active', tmp boolean default false) returns void language plpgsql as $$
+create function t.seq(label text, expected text, variadic p text[]) returns text language plpgsql as $$
+declare i int; r text[] := '{}'; v text;
+begin
+  begin
+    for i in 1..array_length(p, 1) by 2 loop
+      if p[i] = 'setup' then perform t.setup(p[i + 1]);
+      elsif p[i] like 'val:%' then r := r || t.val(substr(p[i], 5), p[i + 1]);
+      elsif p[i] like 'run:%' then r := r || t.run(substr(p[i], 5), p[i + 1]);
+      elsif left(p[i], 1) = '_' then perform t.step(substr(p[i], 2), p[i + 1]);
+      else r := r || t.step(p[i], p[i + 1]);
+      end if;
+    end loop;
+    raise exception '%', array_to_string(r, '|') using errcode = 'TP001';
+  exception when sqlstate 'TP001' then
+    get stacked diagnostics v = message_text;
+  end;
+  perform t.back();
+  return is(v, expected, label);
+end $$;
+
+create function t.xact(label text, who text, q text, action text, expected text) returns text language plpgsql as $$
+declare mx bigint;
+begin
+  select coalesce(max(id), 0) into mx from public.audit_log;
+  return is(t.exec(who, q, format($c$select count(*)::text from public.audit_log where id > %s and action = %L$c$, mx, action)), expected, label);
+end $$;
+create function t.xnoaud(label text, who text, q text, expected text) returns text language plpgsql as $$
+declare mx bigint;
+begin
+  select coalesce(max(id), 0) into mx from public.audit_log;
+  return is(t.exec(who, q, format($c$select count(*)::text from public.audit_log where id > %s$c$, mx)), expected, label);
+end $$;
+
+-- an auth login with a live session and no profile (a person the server is about to create records for)
+create function t.mkauth(k text, login text) returns void language plpgsql as $$
 begin
   execute 'set local session_replication_role = replica';
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change,
     email_change_token_new, email_change_token_current, reauthentication_token, phone_change, phone_change_token)
-  values ('00000000-0000-0000-0000-000000000000', t.id(k), 'authenticated', 'authenticated', 'tap-' || lower(k) || '@example.com', 'x', now(),
+  values ('00000000-0000-0000-0000-000000000000', t.id(k), 'authenticated', 'authenticated', login || '@login.example.com', 'x', now(),
     '{"provider": "email", "providers": ["email"]}', '{}', now(), now(), '', '', '', '', '', '', '', '');
-  insert into auth.sessions (id, user_id, created_at, updated_at) values (t.sid(k), t.id(k), now(), now());
-  insert into public.profiles (id, role, full_name, first_name, status, must_change_password)
-  values (t.id(k), r::public.user_role, 'Tap ' || k, k, st::public.user_status, tmp);
-  if r = 'student' then
-    insert into public.student_contacts (student_id, email, phone, address, guardian_name, guardian_phone)
-    values (t.id(k), 'tap-' || lower(k) || '@example.com', '+9198' || lpad((abs(hashtext(k)) % 100000000)::text, 8, '0'), 'Example Road, Pune', 'Guardian of ' || k, '+9197' || lpad((abs(hashtext(k)) % 100000000)::text, 8, '0'));
-  end if;
+  insert into auth.sessions (id, user_id, created_at, updated_at, aal) values (t.sid(k), t.id(k), now(), now(), 'aal1');
   execute 'set local session_replication_role = origin';
 end $$;
-grant execute on all functions in schema t to public;
 
--- t.xl(label, who, sql, pattern)   passes when the result text matches the LIKE pattern (e.g. 'E:P0001:incomplete%')
-create function t.xl(label text, who text, q text, pat text) returns text language plpgsql as $$
-declare v text := t.run(who, q);
-begin return ok(v like pat, label || ' [got ' || v || ', want like ' || pat || ']'); end $$;
-grant execute on all functions in schema t to public;
+-- n more students and a group 'gfull' that holds all of them (for the 200-member limit)
+create function t.mkbulk(n int) returns void language plpgsql as $$
+begin
+  execute 'set local session_replication_role = replica';
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change,
+    email_change_token_new, email_change_token_current, reauthentication_token, phone_change, phone_change_token)
+  select '00000000-0000-0000-0000-000000000000', t.id('bulk' || i), 'authenticated', 'authenticated', '44770090' || lpad((2000 + i)::text, 4, '0') || '@login.example.com', 'x', now(),
+    '{"provider": "email", "providers": ["email"]}', '{}', now(), now(), '', '', '', '', '', '', '', ''
+  from generate_series(1, n) i;
+  insert into public.profiles (id, role, full_name, display_name, status) select t.id('bulk' || i), 'student', 'Bulk Student ' || i, 'Bulk ' || i, 'active' from generate_series(1, n) i;
+  insert into public.groups (id, name, subject_id, class_id, created_by) values (t.id('gfull'), 'Tap Full Group', t.id('sub_phys'), t.id('cl_y10'), t.id('coord'));
+  insert into public.group_members (group_id, person_id, added_by) select t.id('gfull'), t.id('bulk' || i), t.id('coord') from generate_series(1, n) i;
+  execute 'set local session_replication_role = origin';
+end $$;
 
--- t.obj(path)                      the id the fixtures give to the storage object stored at `path` (t.id('obj:' || path))
--- t.putobj(bucket, path, size, age_hours)   stores (or replaces) an object, as if uploaded `age_hours` ago
--- t.age(path, age_hours)           moves the stored date of an existing object back
+-- storage objects: t.obj(path) the id of the object stored at path
 create function t.obj(path text) returns uuid language sql immutable as $$ select t.id('obj:' || path) $$;
 create function t.putobj(bkt text, path text, sz int default 500, age_h int default 0) returns void language plpgsql as $$
 begin
@@ -572,69 +359,169 @@ begin
   update storage.objects set created_at = now() - make_interval(hours => age_h), updated_at = now() - make_interval(hours => age_h) where id = t.obj(path);
   execute 'set local session_replication_role = origin';
 end $$;
+
 grant execute on all functions in schema t to public;
 
--- t.scn(label, setup_sql, who, sql, check_sql, expected)   a scenario that is undone afterwards: runs setup_sql as the superuser with
---     triggers off (may be null), then sql as `who`, then check_sql as the superuser; the answer is  '<check result>'  or, when sql failed,
---     'E:<state>[:<message>]'. With check_sql null the answer is the row count of sql. Nothing persists after the call.
-create function t.scn(label text, setup_q text, who text, q text, check_q text, expected text) returns text language plpgsql as $$
-declare
-  v_res text; v_n bigint; v_st text; v_msg text;
-  v_q text := replace(q, '%me%', t.uid_of(who));
-begin
-  begin
-    if setup_q is not null then perform t.setup(setup_q); end if;
-    begin
-      perform t.act(who);
-      if v_q ~* '^\s*(select|with|table|values)\M' then
-        execute 'select count(*) from (' || v_q || ') as q__' into v_n;
-      else
-        execute v_q; get diagnostics v_n = row_count;
-      end if;
-      perform t.back();
-      execute 'set constraints all immediate';
-      if check_q is null then v_res := v_n::text; else execute check_q into v_res; end if;
-    exception when others then
-      get stacked diagnostics v_st = returned_sqlstate, v_msg = message_text;
-      perform t.back();
-      v_res := 'E:' || v_st || case when v_st = 'P0001' then ':' || v_msg else '' end;
-    end;
-    raise exception '%', coalesce(v_res, 'NULL') using errcode = 'TP001';
-  exception when sqlstate 'TP001' then
-    get stacked diagnostics v_msg = message_text;
-    v_res := v_msg;
-  end;
-  perform t.back();
-  return is(v_res, expected, label);
-end $$;
-grant execute on all functions in schema t to public;
+-- ===== FIXTURES ============================================================================
+-- Built by the superuser with triggers off (session_replication_role = replica), then switched back.
+set local session_replication_role = replica;
 
--- ===== ADDED BY TASK 1.4b, part 2 (scenarios) =====
--- The constraint mode set by an earlier undone scenario can leak into the next one, so every scenario starts deferred.
-create function t.after(label text, setup_q text, steps text, chk_who text, chk_sql text, expected text) returns text language plpgsql as $$
-begin
-  set constraints all deferred;
-  return t.scn(label, setup_q, 'su', steps, 'select t.run(' || quote_literal(chk_who) || ', ' || quote_literal(chk_sql) || ')', expected);
-end $$;
-create function t.afters(label text, setup_q text, steps text, chk_su text, expected text) returns text language plpgsql as $$
-begin
-  set constraints all deferred;
-  return t.scn(label, setup_q, 'su', steps, chk_su, expected);
-end $$;
--- t.after(label, setup_q, steps, chk_who, chk_sql, expected)   undone scenario: setup (superuser), steps, then check as chk_who
--- t.afters(label, setup_q, steps, chk_su, expected)            the same, check run as the superuser
--- t.steps('tA', 'sql', 'setup', 'sql', ...)  text: one select running each statement in order and keeping its effect
---                               (who 'setup' means t.setup(sql)); use it as the `steps` of t.after / t.afters
--- t.R(who, sql)                 text: the SQL fragment  t.run('who','sql')  (quoted safely)
--- t.cat(frag, frag, ...)        text: 'select frag || '|' || frag ...'  use it as the check of t.afters
-create function t.steps(variadic p text[]) returns text language plpgsql as $$
-declare i int; r text[] := '{}';
-begin
-  for i in 1..array_length(p, 1) by 2 loop
-    r := r || case when p[i] = 'setup' then format('t.setup(%L)::text', p[i+1]) else format('t.step(%L, %L)', p[i], p[i+1]) end;
-  end loop;
-  return 'select ' || array_to_string(r, ', ');
-end $$;
-create function t.R(who text, q text) returns text language sql as $$ select format('t.run(%L, %L)', who, q) $$;
-create function t.cat(variadic f text[]) returns text language sql as $$ select 'select ' || array_to_string(f, ' || ''|'' || ') $$;
-grant execute on all functions in schema t to public;
+create temp table t_people (k text primary key, role text, status text, is_lead boolean, full_name text, display_name text,
+                            phone text, suffix text, email text);
+insert into t_people values
+  ('lead', 'admin', 'active', true, 'Farah Siddiqui', 'Farah S.', '+447700900400', null, 'farah@example.com'),
+  ('lead2', 'admin', 'active', true, 'Hamid Rahman', 'Hamid R.', '+447700900401', null, null),
+  ('lead_susp', 'admin', 'suspended', true, 'Imran Qureshi', 'Imran Q.', '+447700900402', null, null),
+  ('coord', 'admin', 'active', false, 'Kavya Menon', 'Kavya M.', '+447700900403', null, 'kavya@example.com'),
+  ('coord2', 'admin', 'active', false, 'Nisha Verma', 'Nisha V.', '+447700900404', null, null),
+  ('coord_susp', 'admin', 'suspended', false, 'Tariq Anwar', 'Tariq A.', '+447700900405', null, null),
+  ('tG', 'teacher', 'active', false, 'Daniel Okafor', 'Mr Okafor', '+447700900406', null, null),
+  ('t_susp', 'teacher', 'suspended', false, 'Omar Haddad', 'Mr Haddad', '+447700900407', null, null),
+  ('sG', 'student', 'active', false, 'Riya Kapoor', 'Riya K.', '+447700900408', null, null),
+  ('s2', 'student', 'active', false, 'Kabir Kapoor', 'Kabir K.', '+447700900409', null, null),
+  ('pG', 'parent', 'active', false, 'Sunita Kapoor', 'Sunita K.', '+447700900408', 'a', 'sunita@example.com'),
+  ('p2', 'parent', 'active', false, 'Priya Rao', 'Priya R.', '+447700900409', 'b', null),
+  ('pX', 'parent', 'active', false, 'Ellen Fernandes', 'Ellen F.', '+447700900410', null, null),
+  ('p_deact', 'parent', 'deactivated', false, 'Grace Liu', 'Grace L.', '+447700900411', null, null),
+  ('readd', 'student', 'active', false, 'Zoe Clarke', 'Zoe C.', '+447700900412', null, null),
+  ('sGH', 'student', 'active', false, 'Mira Iyer', 'Mira I.', '+447700900413', null, null),
+  ('oT', 'teacher', 'active', false, 'Asha Rao', 'Ms Rao', '+447700900414', null, null),
+  ('oS', 'student', 'active', false, 'Aarav Shah', 'Aarav S.', '+447700900415', null, null),
+  ('oP', 'parent', 'active', false, 'Ravi Shah', 'Ravi S.', '+447700900416', null, null),
+  ('rmT', 'teacher', 'active', false, 'Peter Hall', 'Mr Hall', '+447700900417', null, null),
+  ('rmS', 'student', 'active', false, 'Leo Fernandes', 'Leo F.', '+447700900418', null, null),
+  ('rmP', 'parent', 'active', false, 'Maya Fernandes', 'Maya F.', '+447700900419', null, null),
+  ('arT', 'teacher', 'active', false, 'Helen Cole', 'Ms Cole', '+447700900420', null, null),
+  ('arS', 'student', 'active', false, 'Ivan Petrov', 'Ivan P.', '+447700900421', null, null),
+  ('arP', 'parent', 'active', false, 'Nadia Petrov', 'Nadia P.', '+447700900422', null, null),
+  ('fs1', 'student', 'active', false, 'Noah Bell', 'Noah B.', '+447700900423', null, null),
+  ('fs2', 'student', 'active', false, 'Ella Ford', 'Ella F.', '+447700900424', null, null),
+  ('fpar', 'parent', 'active', false, 'Carl Dunn', 'Carl D.', '+447700900425', null, null),
+  ('ft', 'teacher', 'active', false, 'Jane Reed', 'Ms Reed', '+447700900426', null, null),
+  ('susp_free', 'student', 'suspended', false, 'Owen Hart', 'Owen H.', '+447700900427', null, null),
+  ('deact_free', 'student', 'deactivated', false, 'Lily Moss', 'Lily M.', '+447700900428', null, null),
+  ('noprof', null, null, false, 'No Profile', 'No Profile', '+447700900429', null, null);
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current,
+  reauthentication_token, phone_change, phone_change_token)
+select '00000000-0000-0000-0000-000000000000', t.id(k), 'authenticated', 'authenticated',
+       substr(phone, 2) || coalesce(suffix, '') || '@login.example.com', 'x', now(),
+       '{"provider": "email", "providers": ["email"]}', '{}', now(), now(),
+       '', '', '', '', '', '', '', ''
+from t_people;
+
+insert into auth.sessions (id, user_id, created_at, updated_at, aal)
+select t.sid(k), t.id(k), now(), now(), 'aal1' from t_people;
+
+insert into public.profiles (id, role, full_name, display_name, status, is_lead)
+select t.id(k), role::public.user_role, full_name, display_name, status::public.user_status, is_lead from t_people where role is not null;
+
+insert into public.person_contacts (person_id, phone, login_suffix, email)
+select t.id(k), phone, suffix, email from t_people where role is not null;
+
+insert into public.classes (id, name, academic_year, archived_at) values
+  (t.id('cl_y10'), 'Tap Year 10', '2098-99', null),
+  (t.id('cl_y11'), 'Tap Year 11', '2098-99', null),     -- used only by archived groups
+  (t.id('cl_free'), 'Tap Year 12', '2098-99', null),    -- used by nobody
+  (t.id('cl_old'), 'Tap Year 7', '2098-99', now() - interval '30 days');
+insert into public.subjects (id, name, archived_at) values
+  (t.id('sub_phys'), 'Tap IGCSE Physics', null),
+  (t.id('sub_chem'), 'Tap IGCSE Chemistry', null),
+  (t.id('sub_bio'), 'Tap IGCSE Biology', null),         -- used only by an archived group
+  (t.id('sub_free'), 'Tap Free Subject', null),         -- used by nobody
+  (t.id('sub_old'), 'Tap Old Subject', now() - interval '30 days');
+
+insert into public.parent_links (parent_id, student_id, created_by) values
+  (t.id('pG'), t.id('sG'), t.id('coord')),
+  (t.id('p2'), t.id('sG'), t.id('coord')),
+  (t.id('p2'), t.id('s2'), t.id('coord')),
+  (t.id('pX'), t.id('oS'), t.id('coord')),
+  (t.id('oP'), t.id('oS'), t.id('coord')),
+  (t.id('rmP'), t.id('rmS'), t.id('coord')),
+  (t.id('arP'), t.id('arS'), t.id('coord'));
+
+insert into public.groups (id, name, subject_id, class_id, created_by, archived_at, archived_by, last_message_at) values
+  (t.id('G'), 'Tap Physics', t.id('sub_phys'), t.id('cl_y10'), t.id('coord'), null, null, now() - interval '60 minutes'),
+  (t.id('H'), 'Tap Chemistry', t.id('sub_chem'), t.id('cl_y10'), t.id('coord'), null, null, null),
+  (t.id('A'), 'Tap Biology', t.id('sub_bio'), t.id('cl_y11'), t.id('coord'), now() - interval '10 days', t.id('lead'), null),
+  (t.id('A2'), 'Tap Chemistry', t.id('sub_chem'), t.id('cl_y11'), t.id('coord'), now() - interval '10 days', t.id('lead'), null);
+
+insert into public.group_members (group_id, person_id, added_by, added_at, removed_at, removed_by, last_read_at) values
+  (t.id('G'), t.id('tG'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '100 minutes'),
+  (t.id('G'), t.id('sG'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '135 minutes'),
+  (t.id('G'), t.id('s2'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('pG'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('p2'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('pX'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('t_susp'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('p_deact'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('readd'), t.id('coord'), now() - interval '43200 minutes', now() - interval '7200 minutes', t.id('coord'), now() - interval '43200 minutes'),
+  (t.id('G'), t.id('readd'), t.id('coord'), now() - interval '2880 minutes', null, null, now() - interval '2880 minutes'),
+  (t.id('G'), t.id('sGH'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '1440 minutes'),
+  (t.id('G'), t.id('rmT'), t.id('coord'), now() - interval '43200 minutes', now() - interval '120 minutes', t.id('coord'), now() - interval '43200 minutes'),
+  (t.id('G'), t.id('rmS'), t.id('coord'), now() - interval '43200 minutes', now() - interval '120 minutes', t.id('coord'), now() - interval '43200 minutes'),
+  (t.id('G'), t.id('rmP'), t.id('coord'), now() - interval '43200 minutes', now() - interval '120 minutes', t.id('coord'), now() - interval '43200 minutes'),
+  (t.id('H'), t.id('oT'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('H'), t.id('oS'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('H'), t.id('oP'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('H'), t.id('rmS'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('H'), t.id('sGH'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('A'), t.id('arT'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('A'), t.id('arS'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes'),
+  (t.id('A'), t.id('arP'), t.id('coord'), now() - interval '43200 minutes', null, null, now() - interval '43200 minutes');
+
+insert into public.messages (id, group_id, sender_id, client_id, body, attachment_path, attachment_mime, attachment_size,
+                             created_at, hidden_at, hidden_by, hidden_reason, erased_at, erased_by) values
+  (t.id('m_old'), t.id('G'), t.id('sG'), t.id('cl_m_old'), 'Old question about waves', null, null, null, now() - interval '14400 minutes', null, null, null, null, null),
+  (t.id('m_rm'), t.id('G'), t.id('rmS'), t.id('cl_m_rm'), 'I will miss this class', null, null, null, now() - interval '300 minutes', null, null, null, null, null),
+  (t.id('m_norm'), t.id('G'), t.id('sG'), t.id('cl_m_norm'), 'Physics homework is due Friday', null, null, null, now() - interval '180 minutes', null, null, null, null, null),
+  (t.id('m_att'), t.id('G'), t.id('tG'), t.id('cl_m_att'), 'See the worksheet', t.id('G') || '/' || t.id('f_att') || '.pdf', 'application/pdf', 500, now() - interval '140 minutes', null, null, null, null, null),
+  (t.id('m_erased'), t.id('G'), t.id('sG'), t.id('cl_m_erased'), null, null, null, null, now() - interval '130 minutes', now() - interval '30 minutes', t.id('coord'), 'legal request', now() - interval '30 minutes', t.id('lead')),
+  (t.id('m_tg'), t.id('G'), t.id('tG'), t.id('cl_m_tg'), 'Please read chapter 4', null, null, null, now() - interval '120 minutes', null, null, null, null, null),
+  (t.id('m_hid'), t.id('G'), t.id('sG'), t.id('cl_m_hid'), 'hidden words here', null, null, null, now() - interval '100 minutes', now() - interval '30 minutes', t.id('coord'), 'rude', null, null),
+  (t.id('m_flag'), t.id('G'), t.id('s2'), t.id('cl_m_flag'), 'call me on 07700 900123', null, null, null, now() - interval '90 minutes', null, null, null, null, null),
+  (t.id('m_adm'), t.id('G'), t.id('coord'), t.id('cl_m_adm'), 'Welcome from the office', null, null, null, now() - interval '60 minutes', null, null, null, null, null),
+  (t.id('m_h'), t.id('H'), t.id('oS'), t.id('cl_m_h'), 'Chemistry quiz tomorrow', null, null, null, now() - interval '60 minutes', null, null, null, null, null),
+  (t.id('m_a'), t.id('A'), t.id('arS'), t.id('cl_m_a'), 'Biology notes for the exam', null, null, null, now() - interval '1440 minutes', null, null, null, null, null);
+
+insert into public.message_flags (message_id, reasons, reviewed_at, reviewed_by, outcome) values
+  (t.id('m_flag'), array['phone'], null, null, null),
+  (t.id('m_hid'), array['link'], now() - interval '30 minutes', t.id('coord'), 'hidden');
+
+insert into public.push_subscriptions (id, user_id, endpoint, p256dh, auth, platform, last_success_at)
+select t.id('sub_' || k), t.id(k), 'https://fcm.googleapis.com/fcm/send/tap-' || k,
+       'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', 'tBHItJI5svbpez7KI4CCXg', 'android', null
+from unnest(array['lead', 'lead2', 'lead_susp', 'coord', 'coord2', 'coord_susp', 'tG', 't_susp', 'sG', 's2', 'pG', 'pX', 'p_deact', 'readd', 'sGH', 'oT', 'oS', 'oP', 'rmT', 'rmS', 'rmP', 'arT', 'arS', 'arP']) as k;
+
+insert into public.push_outbox (id, message_id, recipient_id, status, attempts, created_at, sent_at) overriding system value values
+  (9001, t.id('m_norm'), t.id('tG'), 'pending', 0, now() - interval '60 minutes', null),
+  (9002, t.id('m_norm'), t.id('pG'), 'pending', 0, now() - interval '60 minutes', null),
+  (9003, t.id('m_norm'), t.id('rmS'), 'pending', 0, now() - interval '60 minutes', null),
+  (9004, t.id('m_norm'), t.id('t_susp'), 'pending', 0, now() - interval '60 minutes', null),
+  (9005, t.id('m_norm'), t.id('p2'), 'pending', 0, now() - interval '60 minutes', null),
+  (9006, t.id('m_hid'), t.id('tG'), 'pending', 0, now() - interval '60 minutes', null),
+  (9007, t.id('m_a'), t.id('arT'), 'pending', 0, now() - interval '60 minutes', null),
+  (9008, t.id('m_old'), t.id('tG'), 'pending', 0, now() - interval '1800 minutes', null),
+  (9009, t.id('m_norm'), t.id('s2'), 'sent', 1, now() - interval '44640 minutes', now() - interval '44640 minutes'),
+  (9010, t.id('m_flag'), t.id('tG'), 'pending', 0, now() - interval '60 minutes', null),
+  (9011, t.id('m_tg'), t.id('s2'), 'pending', 5, now() - interval '60 minutes', null),
+  (9012, t.id('m_tg'), t.id('sG'), 'pending', 0, now() - interval '60 minutes', null);
+
+insert into public.audit_log (actor_id, action, entity, entity_id, after) values
+  (t.id('coord'), 'tap.fixture', 'groups', 'tap-fixture', '{"k":1}'),
+  (null, 'tap.fixture', 'groups', 'tap-fixture', '{"k":2}');
+
+set local session_replication_role = origin;
+drop table t_people;
+
+-- storage objects of the bucket: one linked to m_att, one unlinked 25 hours old, one unlinked 23 hours old
+do $fx$ begin
+  perform t.putobj('chat-attachments', t.id('G') || '/' || t.id('f_att') || '.pdf', 500, 3);
+  perform t.putobj('chat-attachments', t.id('G') || '/' || t.id('f_o25') || '.pdf', 500, 25);
+  perform t.putobj('chat-attachments', t.id('G') || '/' || t.id('f_o23') || '.pdf', 500, 23);
+end $fx$;
+
+-- ===== END OF FIXTURES =====================================================================

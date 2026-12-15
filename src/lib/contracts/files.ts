@@ -3,40 +3,39 @@ import { z } from "zod";
 import { id } from "./fields";
 
 /**
- * Files never pass through our server on the way in. The order is fixed (design.md 5.2):
- * 1. the browser asks for an upload (`uploadRequest`) and gets a ticket;
- * 2. it sends the bytes straight to Storage with the ticket;
- * 3. it asks the server to check and link the file (`uploadDone`).
- * Chat attachments join in phase 3.
+ * Chat attachments (task C.1, design.md 5.2). Files never pass through our server on the way in:
+ * 1. the browser asks for an upload (`uploadRequest`, prepare_upload) and gets a path and a token;
+ * 2. it sends the bytes straight to Storage;
+ * 3. it asks the server to check the file and send the message (`attachmentSend`, send_attachment).
+ * Opening a file: check membership, then a signed URL for 60 seconds (rule 7).
  */
 export const fileMimes = ["application/pdf", "image/jpeg", "image/png"] as const;
 export type FileMime = (typeof fileMimes)[number];
 
-/** "homework_pdf" belongs to a homework, and "submission_file" to one version of a student's work. */
-export const fileKinds = ["homework_pdf", "submission_file"] as const;
-export type FileKind = (typeof fileKinds)[number];
+/** 10 MB, one file a message (MC22). get_upload_limits() returns the same numbers. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export const uploadRequest = z.object({
-  kind: z.enum(fileKinds),
-  /** The homework's id, or the submission's. */
-  parentId: id,
+  groupId: id,
   mime: z.enum(fileMimes),
-  size: z.number().int().positive(),
+  size: z.number().int().positive().max(MAX_FILE_BYTES),
 });
 export type UploadRequest = z.output<typeof uploadRequest>;
 
 export type UploadTicket = { bucket: string; path: string; token: string };
 
-/** The path comes back from the browser, so it is only ever checked and linked, never trusted. */
-export const uploadDone = z.object({ kind: z.enum(fileKinds), parentId: id, path: z.string().min(1).max(300) });
-export type UploadDone = z.output<typeof uploadDone>;
+/** The path comes back from the browser, so it is only ever checked, never trusted. */
+export const attachmentSend = z.object({
+  groupId: id,
+  clientId: z.uuid(),
+  path: z.string().min(1).max(300),
+  /** An optional caption. */
+  body: z.string().trim().max(2000).optional().default(""),
+});
+export type AttachmentSend = z.output<typeof attachmentSend>;
 
-/** `id` is the new row in `submission_files`. A homework has one PDF, so there it is the homework's id. */
-export type LinkedFile = { id: string; mime: FileMime; size: number };
-
-/** Opening a file: the homework's id, or the id of a row in `submission_files`. */
-export const fileRef = z.object({ kind: z.enum(fileKinds), id });
+export const fileRef = z.object({ messageId: id });
 export type FileRef = z.output<typeof fileRef>;
 
-/** From `get_upload_limits()`. */
-export type UploadLimits = { maxFileMb: number; maxFiles: number; mimes: FileMime[] };
+/** From get_upload_limits(). */
+export type UploadLimits = { maxFileBytes: number; maxFiles: number; mimes: FileMime[] };

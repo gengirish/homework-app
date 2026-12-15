@@ -20,5 +20,5 @@ export function errorText(
   values: Record<string, string | number> = {},
 ): string {
   const code = errorCode(error);
-  return t(code ? (overrides[code] ?? errorKeys[code]) : "common.error_generic", values);
+  return t(code ? (overrides[code] ?? errorKeys[code]) : "err.generic", values);
 }

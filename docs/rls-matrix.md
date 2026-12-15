@@ -695,7 +695,7 @@ Decided points keep their ids so references stay valid. **Confirm** marks the on
 
 | ID | Question | Answer | State |
 |---|---|---|---|
-| MO-01 | **Confirm.** M7: can members still read an archived group's history? | No. Members lose all access until it is restored; nobody posts in it (MC17) | Open with the client (`design.md` 17, question 2); built as stated |
+| MO-01 | M7: can members still read an archived group's history? | No. Members lose all access until it is restored; nobody posts in it (MC17) | **Closed 15 Dec 2026**: approved at Gate A as stated |
 | MO-02 | Realtime keeps a channel's permission until the token refreshes, so a removed or suspended member's open socket may get bare ids | Accepted: one channel per group, ids only, 10-minute tokens | Decided by the lead (ruling 7, MC32) |
 | MO-03 | Are admins group members? | No. They read and post in any group from the admin area, labelled Admin, with no push or unread counts. This overrules this matrix's first default | Decided by the lead (ruling 6, MC14) |
 | MO-04 | Can members read other members' `group_members` rows? | No, only their own; names through `group_people` | Decided by the lead (ruling 6, MC25) |
@@ -711,9 +711,9 @@ Decided points keep their ids so references stay valid. **Confirm** marks the on
 | MO-14 | Can a suspended or deactivated person be added to a group? | Suspended yes; deactivated no (`not_allowed`) | Decided (`design.md` 7.1, MC12) |
 | MO-15 | Who acts on admin accounts (status, password, login ID, names, email, push subscriptions)? | Only a lead (`admin_target_ok`), with the two own-account exceptions for coordinators | Decided by the lead (ruling 8, MC10) |
 | MO-16 | Can `is_lead` change after creation? | Yes, by a lead through `set_lead`, never for themselves and never leaving no lead who can act | Decided (MC10, `design.md` 7.5) |
-| MO-17 | Should an admin be able to make a group of two (one teacher and one parent), which works like a direct message? | Allowed: admins create every group, it is audited and admins can read it. A minimum of three members is a one-line change if the client wants it | Open, client (rule 4) |
+| MO-17 | Should an admin be able to make a group of two (one teacher and one parent), which works like a direct message? | Allowed: admins create every group, it is audited and admins can read it. A minimum of three members is a one-line change if the client wants it | **Closed 15 Dec 2026**: approved at Gate A; groups of two are allowed |
 | MO-18 | Can an admin open the attachment of a hidden message? | Yes, until it is erased; members can't | Decided (`design.md` 10.3) |
-| MO-19 | K1: with a phone-based login ID, Auth's different answers would show that a family is a client | Recheck against hosted Auth; our own screens give one answer in every case (MA-56) | Open, lead in B.2 |
+| MO-19 | K1: with a phone-based login ID, Auth's different answers would show that a family is a client | B.9 confirmed it locally: one-time code and magic link answer differently for a known login, and a wrong password is slower for one. The database refuses code and link sessions (API test). Hosted: turn off magic links and email OTP; the timing gap is Auth's own | Open, owner decision at Gate B |
 | MO-20 | Can members be removed from an archived group? | Yes, so a restore doesn't bring back someone who left; adding is refused (F5) | Decided (MC17) |
 | MO-21 | Should `save_push_subscription` accept only endpoints on known push-service hosts (Google, Mozilla, Apple, Microsoft)? | Proposed: yes, `invalid_value` otherwise, so the push sender can't be aimed at another server. `design.md` checks only `https://` | Decided by the lead, 15 Dec 2026: as proposed (design.md 20.6) |
 | MO-22 | What do `my_groups` and `mark_read` do for an admin, who is never a member? | Proposed: `my_groups` returns no rows; `mark_read` gives `not_found`. `design.md` names only members as callers | Decided by the lead, 15 Dec 2026: as proposed (design.md 20.6) |

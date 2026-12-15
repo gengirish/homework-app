@@ -1,14 +1,15 @@
-/** What a user action gives back when it worked. `message` is ready to show. */
-export type Done = { message: string };
+import type { Role } from "@/lib/contracts/people";
 
-export type CreateDone = Done & {
-  userId: string;
+/** What the create form gets back. It lives only in the form's state, so the password is shown once. */
+export type Created = {
+  personId: string;
   name: string;
-  mode: "invite" | "temporary";
-  /** Shown once, in this result only. Never in an address, a log or the audit. */
-  password?: string;
-  /** True when the account is made but the class could not be set. */
-  classMissing: boolean;
+  role: Role;
+  /** The number as people write it, such as +44 7700 900123 b, for the message to send. Never the internal Auth address. */
+  phoneShown: string;
+  password: string;
+  /** Students that could not be linked. The account exists anyway. */
+  linkFailed: number;
 };
 
-export type PasswordDone = Done & { password: string };
+export type PasswordReset = { personId: string; name: string; password: string };

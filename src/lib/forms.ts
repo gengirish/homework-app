@@ -26,4 +26,4 @@ export function parseForm<S extends z.ZodType>(
   return { ok: false, message: "Check the marked boxes and try again.", fields };
 }
 
-export const failed = (message: string = t("common.error_generic")): Failure => ({ ok: false, message });
+export const failed = (message: string = t("err.generic")): Failure => ({ ok: false, message });

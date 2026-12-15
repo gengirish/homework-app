@@ -1,39 +1,55 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 
-import { changePasswordForm, linkPasswordForm, resetRequestForm, signInForm } from "@/lib/contracts/auth";
+import { homePath, requireRole } from "@/lib/auth/session";
+import { changePasswordForm, signInForm } from "@/lib/contracts/auth";
+import { loginEmail } from "@/lib/contracts/fields";
 import type { ActionResult } from "@/lib/contracts/result";
 import { t } from "@/lib/copy";
 import { failed, parseForm, type ActionState } from "@/lib/forms";
-import { getAccount, homePath, requireRole } from "@/lib/auth/session";
-import { createAuthClient, createOneOffAuthClient } from "@/lib/supabase/auth";
-import { createClient } from "@/lib/supabase/server";
+import { loginEmailDomain } from "@/lib/server-env";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createAuthClient } from "@/lib/supabase/auth";
 
-import {
-  authFailure,
-  changeOwnPassword,
-  readAccountWithToken,
-  setPasswordFromLink,
-} from "./passwords";
+import { authFailure } from "./auth-failure";
+import { failureKey } from "./failure-key";
+import { readAccountWithToken } from "./read-account";
 import { safeNextPath } from "./safe-next";
+import { changeOwnPassword } from "./set-password";
 
-const credentialsError = () => failed(t("auth.login.error_credentials"));
+const credentialsError = () => failed(t("signin.err.credentials"));
+const genericError = () => failed(t("signin.err.generic"));
 
-/** Signs in. Returns only when it failed: on success it redirects. */
+/**
+ * Signs in with a country, a mobile number and a password (R1.1). Returns only when it failed: on
+ * success it redirects. A wrong number and a wrong password give the same answer (K1), and "paused" is
+ * shown only after the right password, so nobody can find out that an account exists by guessing.
+ */
 export async function signIn(_: ActionState, form: FormData): Promise<ActionResult> {
   const input = parseForm(signInForm, form);
   if (!input.ok) return input;
+  const { loginId, password } = input.data;
+
+  // Failures are counted against an HMAC of the login ID, never the number itself (MC9).
+  const key = failureKey(loginId);
+  const admin = createAdminClient();
+  const blocked = await admin.rpc("sign_in_blocked", { p_key: key });
+  if (blocked.error) return genericError();
+  if (blocked.data) return failed(t("signin.err.too_many"));
 
   const auth = await createAuthClient();
-  const { data, error } = await auth.signInWithPassword(input.data);
+  const { data, error } = await auth.signInWithPassword({
+    email: loginEmail(loginId, loginEmailDomain()),
+    password,
+  });
   if (error || !data.session) {
     const kind = error ? authFailure(error) : "credentials";
-    if (kind === "rate_limited") return failed(t("auth.login.error_too_many"));
-    if (kind === "captcha") return failed(t("auth.login.error_captcha"));
-    // Unknown email and wrong password give this same message (R1.2).
-    return kind === "credentials" ? credentialsError() : failed();
+    if (kind === "credentials") {
+      await admin.rpc("note_sign_in_failure", { p_key: key });
+      return credentialsError();
+    }
+    return kind === "rate_limited" ? failed(t("signin.err.too_many")) : genericError();
   }
 
   // Read with the new access token: the cookie store of this request may still hold the old session.
@@ -42,103 +58,49 @@ export async function signIn(_: ActionState, form: FormData): Promise<ActionResu
     account = await readAccountWithToken(data.session.access_token);
   } catch {
     await auth.signOut({ scope: "local" });
-    return failed();
+    return genericError();
   }
   if (!account) {
+    // A login without a profile is treated as not active (R1.7).
     await auth.signOut({ scope: "local" });
     return credentialsError();
   }
 
   if (account.status !== "active") redirect("/account-paused");
-  if (account.must_change_password) redirect("/set-password");
   redirect(safeNextPath(form.get("next")) ?? homePath[account.role]);
 }
 
-/**
- * Always answers the same for a well-formed email, and just as fast: the request to Auth is sent
- * after the answer, so neither the text nor the timing shows whether the account exists (R1.6, K1).
- * Nothing about the address is logged.
- */
-export async function requestReset(_: ActionState, form: FormData): Promise<ActionResult> {
-  const input = parseForm(resetRequestForm, form);
-  if (!input.ok) return input;
-  const { email } = input.data;
-  after(async () => {
-    try {
-      // Cookies can't be set any more at this point, so this must be the client that keeps nothing.
-      const auth = await createOneOffAuthClient();
-      await auth.resetPasswordForEmail(email);
-    } catch {
-      // Nothing to say: the screen has already given its answer.
-    }
-  });
-  return { ok: true, data: undefined };
-}
+const fieldError = (field: string, message: string) => ({ ok: false as const, message, fields: { [field]: message } });
 
-/** From an invite or reset email. Checks the passwords first, and only then uses up the token. */
-export async function choosePasswordFromLink(_: ActionState, form: FormData): Promise<ActionResult> {
-  const input = parseForm(linkPasswordForm, form);
-  if (!input.ok) return input;
-  const { tokenHash, type, password } = input.data;
-
-  const result = await setPasswordFromLink({ tokenHash, type, password });
-  if (!result.ok) {
-    if (result.failure === "rate_limited") return failed(t("auth.login.error_too_many"));
-    if (result.failure === "weak") {
-      // The token is already used up, so the person needs a new link.
-      return { ok: false, message: t("auth.reset.new_error_weak"), fields: { link: "used" } };
-    }
-    if (result.failure === "link") {
-      return { ok: false, message: t("auth.reset.link_expired"), fields: { link: "expired" } };
-    }
-    return failed();
-  }
-  redirect("/login?password-saved=1");
-}
-
-/** The forced change after a temporary password. */
-export async function changeTemporaryPassword(_: ActionState, form: FormData): Promise<ActionResult> {
-  const account = await getAccount();
-  if (!account) redirect("/login");
-  if (account.status !== "active") redirect("/account-paused");
-  if (!account.must_change_password) redirect(homePath[account.role]);
-
-  const input = parseForm(changePasswordForm, form);
-  if (!input.ok) return input;
-
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user?.email) redirect("/login");
-
-  const result = await changeOwnPassword({
-    userId: account.id,
-    email: data.user.email,
-    current: input.data.current,
-    password: input.data.password,
-    clearFlag: true,
-  });
-  if (!result.ok) return result;
-  redirect(result.data.signedIn ? "/" : "/login?password-saved=1");
-}
-
-/** The change on the profile page. */
-export async function changeProfilePassword(_: ActionState, form: FormData): Promise<ActionResult> {
+/** The change on the profile page (R1.10). The person stays signed in on this device only. */
+export async function changePassword(_: ActionState, form: FormData): Promise<ActionResult> {
   const account = await requireRole();
   const input = parseForm(changePasswordForm, form);
   if (!input.ok) return input;
 
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user?.email) redirect("/login");
-
   const result = await changeOwnPassword({
-    userId: account.id,
-    email: data.user.email,
+    id: account.id,
+    role: account.role,
+    loginId: account.login_id,
     current: input.data.current,
     password: input.data.password,
-    clearFlag: false,
   });
-  if (!result.ok) return result;
-  if (!result.data.signedIn) redirect("/login?password-saved=1");
+  if (!result.ok) {
+    switch (result.reason) {
+      case "current_wrong":
+        return fieldError("current", t("signin.change_password.err_current"));
+      case "admin_short":
+        return fieldError("password", t("signin.err.admin_password_short"));
+      case "weak":
+        return fieldError("password", t("signin.change_password.err_weak"));
+      case "same":
+        return fieldError("password", t("signin.change_password.err_same"));
+      case "rate_limited":
+        return failed(t("signin.err.too_many"));
+      default:
+        return failed();
+    }
+  }
+  if (!result.signedIn) redirect("/login?password-saved=1");
   return { ok: true, data: undefined };
 }
