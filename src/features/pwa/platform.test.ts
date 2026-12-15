@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { detectPlatform, isStandalone, splitSteps } from "./platform";
-import { t } from "@/lib/copy";
+import { detectPlatform, isStandalone } from "./platform";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
 const IPAD_AS_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15";
@@ -38,14 +37,5 @@ describe("isStandalone", () => {
     expect(isStandalone({ navigator: {}, matchMedia: () => ({ matches: false }) })).toBe(false);
     expect(isStandalone({ navigator: {} })).toBe(false);
     expect(isStandalone({ navigator: {}, matchMedia: () => { throw new Error("no"); } })).toBe(false);
-  });
-});
-
-describe("splitSteps", () => {
-  it("splits the iPhone steps from the copy file into four", () => {
-    const steps = splitSteps(t("common.install_ios_steps"));
-    expect(steps).toHaveLength(4);
-    expect(steps[0]).toBe("Open this page in Safari.");
-    expect(steps[3]).toMatch(/^Tap Add\./);
   });
 });

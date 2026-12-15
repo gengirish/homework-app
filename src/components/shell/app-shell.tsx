@@ -4,19 +4,31 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
 import { homePath, type Account, type Role } from "@/lib/auth/session";
+import { t } from "@/lib/copy";
 
 import { Nav, type NavItem } from "./nav";
 
+/** The app's name in the header. The institute's own name replaces it when the client gives it. */
+export const APP_NAME = "Class Chat";
+
 // Add an item when its screen is built, so that the menu never leads nowhere.
+const chat: NavItem[] = [{ href: "/chat", label: t("groups.title"), icon: "chat" }];
 const navItems: Record<Role, NavItem[]> = {
   admin: [
-    { href: "/admin/users", label: "Users", icon: "users" },
-    { href: "/admin/classes", label: "Classes", icon: "book" },
+    { href: "/admin/people", label: t("people.title"), icon: "users" },
+    { href: "/admin/groups", label: t("agroups.title"), icon: "chat" },
   ],
-  teacher: [{ href: "/teacher", label: "Homework", icon: "book" }],
-  student: [{ href: "/student", label: "Home", icon: "home" }],
+  teacher: chat,
+  student: chat,
+  parent: chat,
 };
-const roleNames: Record<Role, string> = { admin: "Admin", teacher: "Teacher", student: "Student" };
+
+/** The role under the name. Parents see "Parent" here; the child's name is shown in groups only. */
+function roleName(account: Account): string {
+  if (account.role === "admin") return t(account.is_lead ? "role.lead" : "role.admin");
+  if (account.role === "parent") return t("role.parent_unlinked");
+  return t(`role.${account.role}`);
+}
 
 /** The header, menu and main area around every signed-in page. */
 export function AppShell({ account, children }: { account: Account; children: ReactNode }) {
@@ -28,18 +40,15 @@ export function AppShell({ account, children }: { account: Account; children: Re
       <header className="app-header">
         <Link className="brand" href={homePath[account.role]}>
           <span className="brand-mark">
-            <Icon name="book" />
+            <Icon name="chat" />
           </span>
-          <span>Homework App</span>
+          <span>{APP_NAME}</span>
         </Link>
         <div className="user">
           <div className="who">
-            <strong>{account.full_name}</strong>
-            <span>{roleNames[account.role]}</span>
+            <strong>{account.display_name}</strong>
+            <span>{roleName(account)}</span>
           </div>
-          <Link className="btn quiet small" href="/profile">
-            Profile
-          </Link>
           <SignOutButton />
         </div>
       </header>

@@ -15,7 +15,7 @@ function isConnectionError(error: unknown): boolean {
 
 /** For `error.tsx` files: says what failed and offers another try. Never show the error itself. */
 export function ErrorPanel({ title, error, retry }: { title?: string; error?: unknown; retry: () => void }) {
-  const general = () => t(isConnectionError(error) ? "common.error_offline" : "common.error_generic");
+  const general = () => t(isConnectionError(error) ? "err.offline" : "err.generic");
   return (
     <Alert tone="bad" title={title ?? "Something went wrong"}>
       <p>{title ? "Nothing was changed. Check your connection and try again." : general()}</p>

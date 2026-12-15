@@ -22,7 +22,7 @@ export default async function AccountPausedPage() {
         icon="lock"
         heading="h1"
         title={suspended ? "Your account is paused" : "This account is closed"}
-        text={suspended ? t("auth.login.suspended") : t("auth.login.deactivated")}
+        text={suspended ? t("err.account_suspended") : t("err.account_deactivated")}
       >
         <form action={signOut}>
           <SubmitButton variant="secondary">{t("common.sign_out")}</SubmitButton>

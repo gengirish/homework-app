@@ -56,64 +56,6 @@ export type Database = {
           },
         ]
       }
-      class_members: {
-        Row: {
-          class_id: string
-          created_at: string
-          created_by: string
-          ended_at: string | null
-          id: string
-          roll_number: number | null
-          section_id: string
-          started_at: string
-          student_id: string
-        }
-        Insert: {
-          class_id: string
-          created_at?: string
-          created_by: string
-          ended_at?: string | null
-          id?: string
-          roll_number?: number | null
-          section_id: string
-          started_at?: string
-          student_id: string
-        }
-        Update: {
-          class_id?: string
-          created_at?: string
-          created_by?: string
-          ended_at?: string | null
-          id?: string
-          roll_number?: number | null
-          section_id?: string
-          started_at?: string
-          student_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "class_members_class_id_section_id_fkey"
-            columns: ["class_id", "section_id"]
-            isOneToOne: false
-            referencedRelation: "sections"
-            referencedColumns: ["class_id", "id"]
-          },
-          {
-            foreignKeyName: "class_members_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "class_members_student_id_fkey"
-            columns: ["student_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       classes: {
         Row: {
           academic_year: string
@@ -141,122 +83,48 @@ export type Database = {
         }
         Relationships: []
       }
-      conversations: {
-        Row: {
-          closed_at: string | null
-          created_at: string
-          id: string
-          last_message_at: string | null
-          student_id: string
-          teacher_id: string
-        }
-        Insert: {
-          closed_at?: string | null
-          created_at?: string
-          id?: string
-          last_message_at?: string | null
-          student_id: string
-          teacher_id: string
-        }
-        Update: {
-          closed_at?: string | null
-          created_at?: string
-          id?: string
-          last_message_at?: string | null
-          student_id?: string
-          teacher_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "conversations_student_id_fkey"
-            columns: ["student_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "conversations_teacher_id_fkey"
-            columns: ["teacher_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      evaluations: {
-        Row: {
-          corrected_at: string | null
-          created_at: string
-          feedback: string | null
-          grade: string | null
-          id: string
-          marks: number | null
-          published_at: string | null
-          revised_deadline: string | null
-          submission_id: string
-          teacher_id: string
-          updated_at: string
-        }
-        Insert: {
-          corrected_at?: string | null
-          created_at?: string
-          feedback?: string | null
-          grade?: string | null
-          id?: string
-          marks?: number | null
-          published_at?: string | null
-          revised_deadline?: string | null
-          submission_id: string
-          teacher_id: string
-          updated_at?: string
-        }
-        Update: {
-          corrected_at?: string | null
-          created_at?: string
-          feedback?: string | null
-          grade?: string | null
-          id?: string
-          marks?: number | null
-          published_at?: string | null
-          revised_deadline?: string | null
-          submission_id?: string
-          teacher_id?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "evaluations_submission_id_fkey"
-            columns: ["submission_id"]
-            isOneToOne: true
-            referencedRelation: "submissions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "evaluations_teacher_id_fkey"
-            columns: ["teacher_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       group_members: {
         Row: {
+          added_at: string
+          added_by: string
           created_at: string
           group_id: string
-          student_id: string
+          id: string
+          last_read_at: string
+          person_id: string
+          removed_at: string | null
+          removed_by: string | null
         }
         Insert: {
+          added_at?: string
+          added_by: string
           created_at?: string
           group_id: string
-          student_id: string
+          id?: string
+          last_read_at?: string
+          person_id: string
+          removed_at?: string | null
+          removed_by?: string | null
         }
         Update: {
+          added_at?: string
+          added_by?: string
           created_at?: string
           group_id?: string
-          student_id?: string
+          id?: string
+          last_read_at?: string
+          person_id?: string
+          removed_at?: string | null
+          removed_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "group_members_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "group_members_group_id_fkey"
             columns: ["group_id"]
@@ -265,8 +133,15 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "group_members_student_id_fkey"
-            columns: ["student_id"]
+            foreignKeyName: "group_members_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_members_removed_by_fkey"
+            columns: ["removed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -276,219 +151,67 @@ export type Database = {
       groups: {
         Row: {
           archived_at: string | null
+          archived_by: string | null
+          class_id: string
           created_at: string
+          created_by: string
           id: string
+          last_message_at: string | null
           name: string
           subject_id: string
-          teacher_id: string
           updated_at: string
         }
         Insert: {
           archived_at?: string | null
+          archived_by?: string | null
+          class_id: string
           created_at?: string
+          created_by: string
           id?: string
+          last_message_at?: string | null
           name: string
           subject_id: string
-          teacher_id?: string
           updated_at?: string
         }
         Update: {
           archived_at?: string | null
+          archived_by?: string | null
+          class_id?: string
           created_at?: string
+          created_by?: string
           id?: string
+          last_message_at?: string | null
           name?: string
           subject_id?: string
-          teacher_id?: string
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "groups_subject_id_fkey"
-            columns: ["subject_id"]
-            isOneToOne: false
-            referencedRelation: "subjects"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "groups_teacher_id_fkey"
-            columns: ["teacher_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      homework: {
-        Row: {
-          created_at: string
-          deadline: string | null
-          id: string
-          instructions: string | null
-          max_marks: number | null
-          pdf_path: string | null
-          pdf_size: number | null
-          published_at: string | null
-          status: Database["public"]["Enums"]["homework_status"]
-          subject_id: string
-          teacher_id: string
-          title: string
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          deadline?: string | null
-          id?: string
-          instructions?: string | null
-          max_marks?: number | null
-          pdf_path?: string | null
-          pdf_size?: number | null
-          published_at?: string | null
-          status?: Database["public"]["Enums"]["homework_status"]
-          subject_id: string
-          teacher_id?: string
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          deadline?: string | null
-          id?: string
-          instructions?: string | null
-          max_marks?: number | null
-          pdf_path?: string | null
-          pdf_size?: number | null
-          published_at?: string | null
-          status?: Database["public"]["Enums"]["homework_status"]
-          subject_id?: string
-          teacher_id?: string
-          title?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "homework_subject_id_fkey"
-            columns: ["subject_id"]
-            isOneToOne: false
-            referencedRelation: "subjects"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "homework_teacher_id_fkey"
-            columns: ["teacher_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      homework_recipients: {
-        Row: {
-          created_at: string
-          due_at: string
-          homework_id: string
-          student_id: string
-          teacher_id: string
-        }
-        Insert: {
-          created_at?: string
-          due_at: string
-          homework_id: string
-          student_id: string
-          teacher_id: string
-        }
-        Update: {
-          created_at?: string
-          due_at?: string
-          homework_id?: string
-          student_id?: string
-          teacher_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "homework_recipients_homework_id_fkey"
-            columns: ["homework_id"]
-            isOneToOne: false
-            referencedRelation: "homework"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "homework_recipients_student_id_fkey"
-            columns: ["student_id"]
+            foreignKeyName: "groups_archived_by_fkey"
+            columns: ["archived_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "homework_recipients_teacher_id_fkey"
-            columns: ["teacher_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      homework_targets: {
-        Row: {
-          class_id: string | null
-          created_at: string
-          group_id: string | null
-          homework_id: string
-          id: string
-          section_id: string | null
-          student_id: string | null
-        }
-        Insert: {
-          class_id?: string | null
-          created_at?: string
-          group_id?: string | null
-          homework_id: string
-          id?: string
-          section_id?: string | null
-          student_id?: string | null
-        }
-        Update: {
-          class_id?: string | null
-          created_at?: string
-          group_id?: string | null
-          homework_id?: string
-          id?: string
-          section_id?: string | null
-          student_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "homework_targets_class_id_fkey"
+            foreignKeyName: "groups_class_id_fkey"
             columns: ["class_id"]
             isOneToOne: false
             referencedRelation: "classes"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "homework_targets_class_id_section_id_fkey"
-            columns: ["class_id", "section_id"]
-            isOneToOne: false
-            referencedRelation: "sections"
-            referencedColumns: ["class_id", "id"]
-          },
-          {
-            foreignKeyName: "homework_targets_group_id_fkey"
-            columns: ["group_id"]
-            isOneToOne: false
-            referencedRelation: "groups"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "homework_targets_homework_id_fkey"
-            columns: ["homework_id"]
-            isOneToOne: false
-            referencedRelation: "homework"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "homework_targets_student_id_fkey"
-            columns: ["student_id"]
+            foreignKeyName: "groups_created_by_fkey"
+            columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "groups_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
             referencedColumns: ["id"]
           },
         ]
@@ -541,9 +264,11 @@ export type Database = {
           attachment_path: string | null
           attachment_size: number | null
           body: string | null
-          conversation_id: string
+          client_id: string
           created_at: string
           erased_at: string | null
+          erased_by: string | null
+          group_id: string
           hidden_at: string | null
           hidden_by: string | null
           hidden_reason: string | null
@@ -555,23 +280,27 @@ export type Database = {
           attachment_path?: string | null
           attachment_size?: number | null
           body?: string | null
-          conversation_id: string
+          client_id: string
           created_at?: string
           erased_at?: string | null
+          erased_by?: string | null
+          group_id: string
           hidden_at?: string | null
           hidden_by?: string | null
           hidden_reason?: string | null
           id?: string
-          sender_id?: string
+          sender_id: string
         }
         Update: {
           attachment_mime?: string | null
           attachment_path?: string | null
           attachment_size?: number | null
           body?: string | null
-          conversation_id?: string
+          client_id?: string
           created_at?: string
           erased_at?: string | null
+          erased_by?: string | null
+          group_id?: string
           hidden_at?: string | null
           hidden_by?: string | null
           hidden_reason?: string | null
@@ -580,10 +309,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "messages_conversation_id_fkey"
-            columns: ["conversation_id"]
+            foreignKeyName: "messages_erased_by_fkey"
+            columns: ["erased_by"]
             isOneToOne: false
-            referencedRelation: "conversations"
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
             referencedColumns: ["id"]
           },
           {
@@ -602,39 +338,79 @@ export type Database = {
           },
         ]
       }
-      notifications: {
+      parent_links: {
         Row: {
           created_at: string
-          dedupe_key: string
-          id: string
-          payload: Json
-          read_at: string | null
-          type: Database["public"]["Enums"]["notification_type"]
-          user_id: string
+          created_by: string
+          parent_id: string
+          student_id: string
         }
         Insert: {
           created_at?: string
-          dedupe_key: string
-          id?: string
-          payload: Json
-          read_at?: string | null
-          type: Database["public"]["Enums"]["notification_type"]
-          user_id: string
+          created_by: string
+          parent_id: string
+          student_id: string
         }
         Update: {
           created_at?: string
-          dedupe_key?: string
-          id?: string
-          payload?: Json
-          read_at?: string | null
-          type?: Database["public"]["Enums"]["notification_type"]
-          user_id?: string
+          created_by?: string
+          parent_id?: string
+          student_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "notifications_user_id_fkey"
-            columns: ["user_id"]
+            foreignKeyName: "parent_links_created_by_fkey"
+            columns: ["created_by"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parent_links_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parent_links_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      person_contacts: {
+        Row: {
+          created_at: string
+          email: string | null
+          login_suffix: string | null
+          person_id: string
+          phone: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          login_suffix?: string | null
+          person_id: string
+          phone: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          login_suffix?: string | null
+          person_id?: string
+          phone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "person_contacts_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -643,185 +419,123 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
-          email_deliverable: boolean
-          first_name: string
+          display_name: string
           full_name: string
           id: string
-          must_change_password: boolean
+          is_lead: boolean
           role: Database["public"]["Enums"]["user_role"]
           status: Database["public"]["Enums"]["user_status"]
           updated_at: string
         }
         Insert: {
           created_at?: string
-          email_deliverable?: boolean
-          first_name: string
+          display_name: string
           full_name: string
           id: string
-          must_change_password?: boolean
+          is_lead?: boolean
           role: Database["public"]["Enums"]["user_role"]
           status?: Database["public"]["Enums"]["user_status"]
           updated_at?: string
         }
         Update: {
           created_at?: string
-          email_deliverable?: boolean
-          first_name?: string
+          display_name?: string
           full_name?: string
           id?: string
-          must_change_password?: boolean
+          is_lead?: boolean
           role?: Database["public"]["Enums"]["user_role"]
           status?: Database["public"]["Enums"]["user_status"]
           updated_at?: string
         }
         Relationships: []
       }
-      sections: {
+      push_outbox: {
         Row: {
-          archived_at: string | null
-          class_id: string
+          attempts: number
+          claimed_until: string | null
           created_at: string
+          id: number
+          last_error: string | null
+          message_id: string
+          recipient_id: string
+          sent_at: string | null
+          status: Database["public"]["Enums"]["push_status"]
+        }
+        Insert: {
+          attempts?: number
+          claimed_until?: string | null
+          created_at?: string
+          id?: never
+          last_error?: string | null
+          message_id: string
+          recipient_id: string
+          sent_at?: string | null
+          status?: Database["public"]["Enums"]["push_status"]
+        }
+        Update: {
+          attempts?: number
+          claimed_until?: string | null
+          created_at?: string
+          id?: never
+          last_error?: string | null
+          message_id?: string
+          recipient_id?: string
+          sent_at?: string | null
+          status?: Database["public"]["Enums"]["push_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_outbox_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "push_outbox_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
           id: string
-          name: string
-          updated_at: string
+          last_success_at: string | null
+          p256dh: string
+          platform: string
+          user_id: string
         }
         Insert: {
-          archived_at?: string | null
-          class_id: string
+          auth: string
           created_at?: string
+          endpoint: string
           id?: string
-          name: string
-          updated_at?: string
+          last_success_at?: string | null
+          p256dh: string
+          platform: string
+          user_id: string
         }
         Update: {
-          archived_at?: string | null
-          class_id?: string
+          auth?: string
           created_at?: string
+          endpoint?: string
           id?: string
-          name?: string
-          updated_at?: string
+          last_success_at?: string | null
+          p256dh?: string
+          platform?: string
+          user_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "sections_class_id_fkey"
-            columns: ["class_id"]
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
-            referencedRelation: "classes"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      settings: {
-        Row: {
-          alert_channel: Database["public"]["Enums"]["alert_channel"]
-          allowed_mime: string[]
-          created_at: string
-          id: boolean
-          max_file_mb: number
-          max_files_per_version: number
-          school_name: string
-          updated_at: string
-          updated_by: string | null
-          whatsapp_template: string
-          whatsapp_template_language: string
-        }
-        Insert: {
-          alert_channel?: Database["public"]["Enums"]["alert_channel"]
-          allowed_mime?: string[]
-          created_at?: string
-          id?: boolean
-          max_file_mb?: number
-          max_files_per_version?: number
-          school_name?: string
-          updated_at?: string
-          updated_by?: string | null
-          whatsapp_template?: string
-          whatsapp_template_language?: string
-        }
-        Update: {
-          alert_channel?: Database["public"]["Enums"]["alert_channel"]
-          allowed_mime?: string[]
-          created_at?: string
-          id?: boolean
-          max_file_mb?: number
-          max_files_per_version?: number
-          school_name?: string
-          updated_at?: string
-          updated_by?: string | null
-          whatsapp_template?: string
-          whatsapp_template_language?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "settings_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      student_contacts: {
-        Row: {
-          address: string | null
-          consent_language: string | null
-          consent_method: string | null
-          consent_recorded_by: string | null
-          consent_withdrawn_at: string | null
-          created_at: string
-          email: string
-          guardian_consent_at: string | null
-          guardian_name: string | null
-          guardian_phone: string | null
-          phone: string | null
-          student_id: string
-          updated_at: string
-          whatsapp_opt_in: boolean
-        }
-        Insert: {
-          address?: string | null
-          consent_language?: string | null
-          consent_method?: string | null
-          consent_recorded_by?: string | null
-          consent_withdrawn_at?: string | null
-          created_at?: string
-          email: string
-          guardian_consent_at?: string | null
-          guardian_name?: string | null
-          guardian_phone?: string | null
-          phone?: string | null
-          student_id: string
-          updated_at?: string
-          whatsapp_opt_in?: boolean
-        }
-        Update: {
-          address?: string | null
-          consent_language?: string | null
-          consent_method?: string | null
-          consent_recorded_by?: string | null
-          consent_withdrawn_at?: string | null
-          created_at?: string
-          email?: string
-          guardian_consent_at?: string | null
-          guardian_name?: string | null
-          guardian_phone?: string | null
-          phone?: string | null
-          student_id?: string
-          updated_at?: string
-          whatsapp_opt_in?: boolean
-        }
-        Relationships: [
-          {
-            foreignKeyName: "student_contacts_consent_recorded_by_fkey"
-            columns: ["consent_recorded_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "student_contacts_student_id_fkey"
-            columns: ["student_id"]
-            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -851,485 +565,254 @@ export type Database = {
         }
         Relationships: []
       }
-      submission_files: {
-        Row: {
-          created_at: string
-          erased_at: string | null
-          id: string
-          mime: string
-          path: string
-          position: number
-          size: number
-          submission_id: string
-        }
-        Insert: {
-          created_at?: string
-          erased_at?: string | null
-          id?: string
-          mime: string
-          path: string
-          position: number
-          size: number
-          submission_id: string
-        }
-        Update: {
-          created_at?: string
-          erased_at?: string | null
-          id?: string
-          mime?: string
-          path?: string
-          position?: number
-          size?: number
-          submission_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "submission_files_submission_id_fkey"
-            columns: ["submission_id"]
-            isOneToOne: false
-            referencedRelation: "submissions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      submissions: {
-        Row: {
-          created_at: string
-          due_at: string
-          homework_id: string
-          id: string
-          is_late: boolean
-          status: Database["public"]["Enums"]["submission_status"]
-          student_id: string
-          submitted_at: string | null
-          version: number
-        }
-        Insert: {
-          created_at?: string
-          due_at: string
-          homework_id: string
-          id?: string
-          is_late?: boolean
-          status?: Database["public"]["Enums"]["submission_status"]
-          student_id: string
-          submitted_at?: string | null
-          version: number
-        }
-        Update: {
-          created_at?: string
-          due_at?: string
-          homework_id?: string
-          id?: string
-          is_late?: boolean
-          status?: Database["public"]["Enums"]["submission_status"]
-          student_id?: string
-          submitted_at?: string | null
-          version?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "submissions_homework_id_student_id_fkey"
-            columns: ["homework_id", "student_id"]
-            isOneToOne: false
-            referencedRelation: "homework_recipients"
-            referencedColumns: ["homework_id", "student_id"]
-          },
-        ]
-      }
-      teacher_assignments: {
-        Row: {
-          class_id: string | null
-          created_at: string
-          created_by: string
-          ended_at: string | null
-          id: string
-          section_id: string | null
-          started_at: string
-          student_id: string | null
-          subject_id: string
-          teacher_id: string
-        }
-        Insert: {
-          class_id?: string | null
-          created_at?: string
-          created_by?: string
-          ended_at?: string | null
-          id?: string
-          section_id?: string | null
-          started_at?: string
-          student_id?: string | null
-          subject_id: string
-          teacher_id: string
-        }
-        Update: {
-          class_id?: string | null
-          created_at?: string
-          created_by?: string
-          ended_at?: string | null
-          id?: string
-          section_id?: string | null
-          started_at?: string
-          student_id?: string | null
-          subject_id?: string
-          teacher_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "teacher_assignments_class_id_fkey"
-            columns: ["class_id"]
-            isOneToOne: false
-            referencedRelation: "classes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "teacher_assignments_class_id_section_id_fkey"
-            columns: ["class_id", "section_id"]
-            isOneToOne: false
-            referencedRelation: "sections"
-            referencedColumns: ["class_id", "id"]
-          },
-          {
-            foreignKeyName: "teacher_assignments_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "teacher_assignments_student_id_fkey"
-            columns: ["student_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "teacher_assignments_subject_id_fkey"
-            columns: ["subject_id"]
-            isOneToOne: false
-            referencedRelation: "subjects"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "teacher_assignments_teacher_id_fkey"
-            columns: ["teacher_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      whatsapp_log: {
-        Row: {
-          attempts: number
-          channel: Database["public"]["Enums"]["alert_channel"]
-          claimed_until: string | null
-          created_at: string
-          delivered_at: string | null
-          error_code: string | null
-          failed_at: string | null
-          homework_id: string
-          id: string
-          meta_message_id: string | null
-          read_at: string | null
-          sent_at: string | null
-          status: Database["public"]["Enums"]["alert_status"]
-          student_id: string
-          template: string
-        }
-        Insert: {
-          attempts?: number
-          channel?: Database["public"]["Enums"]["alert_channel"]
-          claimed_until?: string | null
-          created_at?: string
-          delivered_at?: string | null
-          error_code?: string | null
-          failed_at?: string | null
-          homework_id: string
-          id?: string
-          meta_message_id?: string | null
-          read_at?: string | null
-          sent_at?: string | null
-          status?: Database["public"]["Enums"]["alert_status"]
-          student_id: string
-          template: string
-        }
-        Update: {
-          attempts?: number
-          channel?: Database["public"]["Enums"]["alert_channel"]
-          claimed_until?: string | null
-          created_at?: string
-          delivered_at?: string | null
-          error_code?: string | null
-          failed_at?: string | null
-          homework_id?: string
-          id?: string
-          meta_message_id?: string | null
-          read_at?: string | null
-          sent_at?: string | null
-          status?: Database["public"]["Enums"]["alert_status"]
-          student_id?: string
-          template?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "whatsapp_log_homework_id_student_id_fkey"
-            columns: ["homework_id", "student_id"]
-            isOneToOne: false
-            referencedRelation: "homework_recipients"
-            referencedColumns: ["homework_id", "student_id"]
-          },
-        ]
-      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      admin_user_flags: {
-        Args: never
+      add_members: {
+        Args: {
+          p_group_id: string
+          p_parent_ids?: string[]
+          p_person_ids: string[]
+        }
         Returns: {
-          email_deliverable: boolean
-          must_change_password: boolean
-          user_id: string
+          added: boolean
+          person_id: string
         }[]
       }
-      approve_email_change: {
-        Args: { p_actor: string; p_new_email: string; p_user_id: string }
+      admin_people: {
+        Args: never
+        Returns: {
+          created_at: string
+          display_name: string
+          email: string
+          full_name: string
+          is_lead: boolean
+          login_suffix: string
+          person_id: string
+          phone: string
+          role: Database["public"]["Enums"]["user_role"]
+          status: Database["public"]["Enums"]["user_status"]
+        }[]
+      }
+      approve_login_change: {
+        Args: {
+          p_actor: string
+          p_new_phone: string
+          p_new_suffix: string
+          p_user_id: string
+        }
         Returns: undefined
       }
       approve_password_change: {
-        Args: { p_user_id: string }
+        Args: { p_actor: string; p_user_id: string }
         Returns: undefined
       }
-      attach_homework_pdf: {
-        Args: {
-          p_homework_id: string
-          p_object_id: string
-          p_path: string
-          p_size: number
-          p_user_id: string
-        }
+      archive_group: {
+        Args: { p_group_id: string; p_reason?: string }
         Returns: undefined
       }
-      attach_submission_file: {
-        Args: {
-          p_mime: string
-          p_object_id: string
-          p_path: string
-          p_size: number
-          p_submission_id: string
-          p_user_id: string
-        }
-        Returns: string
-      }
-      clear_must_change_password: {
-        Args: { p_user_id: string }
-        Returns: undefined
+      claim_push: {
+        Args: { p_limit?: number; p_message_id?: string }
+        Returns: {
+          body: string
+          group_id: string
+          outbox_id: number
+          recipient_id: string
+          subscriptions: Json
+          title: string
+          unread_total: number
+        }[]
       }
       count_file_check: { Args: never; Returns: undefined }
-      count_homework_audience: {
-        Args: { p_homework_id: string }
-        Returns: number
+      create_group: {
+        Args: { p_class_id: string; p_name: string; p_subject_id: string }
+        Returns: string
       }
-      create_deadline_reminders: { Args: never; Returns: number }
       create_user_records: {
         Args: {
           p_actor: string
-          p_contacts?: Json
-          p_email_deliverable?: boolean
-          p_first_name: string
+          p_display_name: string
+          p_email: string
           p_full_name: string
-          p_must_change_password?: boolean
+          p_is_lead: boolean
+          p_login_suffix: string
+          p_phone: string
           p_role: Database["public"]["Enums"]["user_role"]
           p_user_id: string
         }
         Returns: undefined
       }
+      delete_push_subscription: {
+        Args: { p_endpoint: string }
+        Returns: undefined
+      }
+      drop_push_subscriptions: {
+        Args: { p_actor: string; p_user_id: string }
+        Returns: undefined
+      }
+      export_group: {
+        Args: {
+          p_format: string
+          p_from: string
+          p_group_id: string
+          p_to: string
+        }
+        Returns: {
+          body: string
+          created_at: string
+          file_name: string
+          file_size: number
+          hidden_at: string
+          hidden_by_name: string
+          hidden_reason: string
+          kind: string
+          message_id: string
+          sender_label: string
+          sender_name: string
+          status: string
+        }[]
+      }
       get_upload_limits: {
         Args: never
         Returns: {
           allowed_mime: string[]
-          max_file_mb: number
-          max_files_per_version: number
+          max_file_bytes: number
+          max_files_per_message: number
+        }[]
+      }
+      group_messages: {
+        Args: {
+          p_after?: string
+          p_before?: string
+          p_group_id: string
+          p_limit?: number
+        }
+        Returns: {
+          attachment_mime: string
+          attachment_size: number
+          body: string
+          created_at: string
+          id: string
+          is_hidden: boolean
+          is_mine: boolean
+          sender_id: string
+          sender_label: string
+          sender_name: string
+        }[]
+      }
+      group_people: {
+        Args: { p_group_id: string }
+        Returns: {
+          display_name: string
+          is_me: boolean
+          label: string
+          person_id: string
+          role: Database["public"]["Enums"]["user_role"]
         }[]
       }
       hide_message: {
         Args: { p_message_id: string; p_reason: string }
         Returns: undefined
       }
-      log_admin_event: {
-        Args: { p_action: string; p_details?: Json; p_target_user?: string }
+      link_parent: {
+        Args: { p_parent_id: string; p_student_id: string }
         Returns: undefined
       }
-      move_student: {
-        Args: {
-          p_move_open?: boolean
-          p_roll_number?: number
-          p_student_id: string
-          p_to_section: string
-        }
-        Returns: {
-          left_without_teacher: number
-          moved: number
-        }[]
+      mark_read: {
+        Args: { p_group_id: string; p_message_id: string }
+        Returns: number
       }
       my_account: {
         Args: never
         Returns: {
-          first_name: string
+          display_name: string
           full_name: string
           id: string
-          must_change_password: boolean
+          is_lead: boolean
+          login_id: string
           role: Database["public"]["Enums"]["user_role"]
           status: Database["public"]["Enums"]["user_status"]
         }[]
       }
-      my_flagged_messages: {
-        Args: { p_conversation_id: string }
-        Returns: string[]
-      }
-      my_homework_counts: {
+      my_groups: {
         Args: never
         Returns: {
-          handed_in: number
-          homework_id: string
-          is_open: boolean
-          late: number
-          recipients: number
-          waiting: number
-        }[]
-      }
-      my_students: {
-        Args: never
-        Returns: {
-          student_id: string
-          subject_id: string
-        }[]
-      }
-      needs_teacher: {
-        Args: never
-        Returns: {
-          due_at: string
-          homework_id: string
-          latest_status: Database["public"]["Enums"]["submission_status"]
-          student_id: string
-          student_name: string
-          subject_id: string
+          class_name: string
+          group_id: string
+          last_message_at: string
+          last_message_id: string
+          last_preview: string
+          last_sender_name: string
+          name: string
           subject_name: string
-          teacher_id: string
-          teacher_name: string
-          title: string
+          unread_count: number
         }[]
       }
-      open_conversation: { Args: { p_other_user: string }; Returns: string }
+      note_sign_in_failure: { Args: { p_key: string }; Returns: undefined }
       prepare_upload: {
-        Args: {
-          p_kind: string
-          p_mime: string
-          p_parent_id: string
-          p_size: number
-        }
+        Args: { p_group_id: string; p_mime: string; p_size: number }
         Returns: {
           bucket: string
           path: string
         }[]
       }
-      publish_evaluation: {
+      push_health: { Args: { p_days?: number }; Returns: Json }
+      record_push_result: {
         Args: {
-          p_feedback?: string
-          p_grade?: string
-          p_marks: number
-          p_submission_id: string
+          p_dead_subscription_ids: string[]
+          p_error: string
+          p_outbox_id: number
+          p_outcome: string
+          p_sent_subscription_ids?: string[]
         }
         Returns: undefined
       }
-      publish_homework: { Args: { p_homework_id: string }; Returns: number }
-      reassign_homework: {
+      remove_member: {
         Args: {
-          p_homework_id: string
-          p_student_ids: string[]
-          p_to_teacher_id: string
-        }
-        Returns: number
-      }
-      removed_messages: {
-        Args: { p_conversation_id: string }
-        Returns: {
-          created_at: string
-          id: string
-          sender_id: string
-        }[]
-      }
-      replace_teacher: {
-        Args: {
-          p_assignment_id: string
-          p_move_open?: boolean
-          p_to_teacher_id: string
-        }
-        Returns: {
-          left_without_teacher: number
-          moved: number
-        }[]
-      }
-      require_password_change: {
-        Args: {
-          p_actor: string
-          p_email_deliverable?: boolean
-          p_user_id: string
+          p_group_id: string
+          p_parent_ids?: string[]
+          p_person_id: string
         }
         Returns: undefined
       }
-      return_submission: {
-        Args: {
-          p_feedback: string
-          p_revised_deadline: string
-          p_submission_id: string
-        }
-        Returns: number
-      }
+      restore_group: { Args: { p_group_id: string }; Returns: undefined }
       review_flag: { Args: { p_message_id: string }; Returns: undefined }
-      save_evaluation: {
+      save_push_subscription: {
         Args: {
-          p_feedback?: string
-          p_grade?: string
-          p_marks?: number
-          p_submission_id: string
+          p_auth: string
+          p_endpoint: string
+          p_p256dh: string
+          p_platform: string
         }
         Returns: undefined
-      }
-      save_homework: {
-        Args: {
-          p_deadline?: string
-          p_homework_id?: string
-          p_instructions?: string
-          p_max_marks?: number
-          p_subject_id: string
-          p_targets: Json
-          p_title: string
-        }
-        Returns: string
       }
       send_attachment: {
         Args: {
           p_body: string
-          p_conversation_id: string
-          p_message_id: string
+          p_client_id: string
+          p_group_id: string
           p_mime: string
           p_object_id: string
           p_path: string
           p_size: number
           p_user_id: string
         }
-        Returns: undefined
+        Returns: {
+          created_at: string
+          id: string
+        }[]
       }
-      set_guardian_consent: {
-        Args: {
-          p_given: boolean
-          p_language: string
-          p_method: string
-          p_opt_in: boolean
-          p_student_id: string
-        }
+      send_message: {
+        Args: { p_body: string; p_client_id: string; p_group_id: string }
+        Returns: {
+          created_at: string
+          id: string
+        }[]
+      }
+      set_lead: {
+        Args: { p_is_lead: boolean; p_user_id: string }
         Returns: undefined
       }
       set_user_status: {
@@ -1340,25 +823,18 @@ export type Database = {
         }
         Returns: undefined
       }
-      start_submission: { Args: { p_homework_id: string }; Returns: string }
-      submit_submission: {
-        Args: { p_submission_id: string }
+      sign_in_blocked: { Args: { p_key: string }; Returns: boolean }
+      sweep: {
+        Args: never
         Returns: {
-          is_late: boolean
-          submitted_at: string
+          approvals: number
+          outbox_rows: number
+          rate_rows: number
         }[]
       }
-      transfer_student: {
-        Args: {
-          p_move_open?: boolean
-          p_student_id: string
-          p_subject_id: string
-          p_to_teacher_id: string
-        }
-        Returns: {
-          left_without_teacher: number
-          moved: number
-        }[]
+      unlink_parent: {
+        Args: { p_parent_id: string; p_student_id: string }
+        Returns: undefined
       }
       unlinked_files: {
         Args: { p_limit?: number }
@@ -1367,21 +843,20 @@ export type Database = {
           path: string
         }[]
       }
+      update_group: {
+        Args: {
+          p_class_id: string
+          p_group_id: string
+          p_name: string
+          p_subject_id: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
-      alert_channel: "whatsapp" | "email" | "off"
-      alert_status: "queued" | "sent" | "delivered" | "read" | "failed"
       flag_outcome: "cleared" | "hidden"
-      homework_status: "draft" | "published"
-      notification_type:
-        | "new_homework"
-        | "submission_received"
-        | "evaluated"
-        | "resubmission_requested"
-        | "new_message"
-        | "deadline_reminder"
-      submission_status: "draft" | "submitted" | "evaluated" | "resubmit"
-      user_role: "admin" | "teacher" | "student"
+      push_status: "pending" | "sent" | "failed" | "skipped"
+      user_role: "admin" | "teacher" | "student" | "parent"
       user_status: "active" | "suspended" | "deactivated"
     }
     CompositeTypes: {
@@ -1510,20 +985,9 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      alert_channel: ["whatsapp", "email", "off"],
-      alert_status: ["queued", "sent", "delivered", "read", "failed"],
       flag_outcome: ["cleared", "hidden"],
-      homework_status: ["draft", "published"],
-      notification_type: [
-        "new_homework",
-        "submission_received",
-        "evaluated",
-        "resubmission_requested",
-        "new_message",
-        "deadline_reminder",
-      ],
-      submission_status: ["draft", "submitted", "evaluated", "resubmit"],
-      user_role: ["admin", "teacher", "student"],
+      push_status: ["pending", "sent", "failed", "skipped"],
+      user_role: ["admin", "teacher", "student", "parent"],
       user_status: ["active", "suspended", "deactivated"],
     },
   },

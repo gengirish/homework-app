@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 
 // Pages that work without a session. Everything else sends a signed-out visitor to /login.
-const publicPaths = ["/login", "/forgot-password", "/auth", "/offline"];
+const publicPaths = ["/login", "/offline"];
 
 /**
  * Keeps the session fresh and turns signed-out visitors away early. It isn't the access check:

@@ -721,6 +721,7 @@ Screen 7 of 9. Create a group, choose members, archive, restore. A student in fo
 | agroups.members.add_success_one | {name} is added to {group}. |
 | agroups.members.add_err | We could not add everyone. Try again. |
 | agroups.members.add_err_archived | You cannot add people to an archived group. Restore it first. |
+| agroups.members.add_err_full | A group can have up to 200 members. Remove someone first, or start another group. |
 | agroups.members.add_err_inactive | {name} is paused or no longer in use, so we did not add them. |
 | agroups.members.remove_button | Remove from group |
 | agroups.members.remove_title | Remove {name} from {group}? |

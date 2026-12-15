@@ -1,16 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["bom1"],
-  "functions": {
-    "src/app/api/jobs/reminders/route.ts": {
-      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
-    }
-  },
-  "schedules": {
-    "deadline-reminders": {
-      "schedule": "0 * * * *",
-      "function": "api/jobs/reminders"
-    }
-  }
+  "regions": ["bom1"]
 }
