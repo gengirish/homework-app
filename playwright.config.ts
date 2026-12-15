@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Not 3000: another local project may already be serving there.
-const port = 3100;
+// Not 3000: another local project may already be serving there. E2E_PORT picks another free port.
+const port = Number(process.env.E2E_PORT ?? 3100);
 const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({

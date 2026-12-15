@@ -6,10 +6,8 @@ import { SignOutButton } from "@/features/auth/components/sign-out-button";
 import { homePath, type Account, type Role } from "@/lib/auth/session";
 import { t } from "@/lib/copy";
 
+import { APP_NAME } from "./app-name";
 import { Nav, type NavItem } from "./nav";
-
-/** The app's name in the header. The institute's own name replaces it when the client gives it. */
-export const APP_NAME = "Class Chat";
 
 // Add an item when its screen is built, so that the menu never leads nowhere.
 const chat: NavItem[] = [{ href: "/chat", label: t("groups.title"), icon: "chat" }];
@@ -49,6 +47,9 @@ export function AppShell({ account, children }: { account: Account; children: Re
             <strong>{account.display_name}</strong>
             <span>{roleName(account)}</span>
           </div>
+          <Link className="btn quiet small" href="/profile">
+            {t("groups.menu.password")}
+          </Link>
           <SignOutButton />
         </div>
       </header>
