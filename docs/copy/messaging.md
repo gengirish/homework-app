@@ -412,17 +412,9 @@ Screen 4 of 9. Text up to 2,000 characters, photos and PDFs. Nobody can edit or 
 | chat.viewer.next | Next |
 | chat.viewer.previous | Previous |
 
-### 5.4 Notes shown only to the sender
+### 5.4 Flagged messages
 
-A message with a phone number, an email address, a link or words like "WhatsApp me" is sent as normal and flagged for admins (M10). The sender is told once, calmly, under their message. Other members are not told.
-
-| Id | Text |
-|---|---|
-| chat.flag.sender_note | Your message was sent. Admins review messages in groups, and ask that everyone keeps contact details out of the chat. |
-| chat.flag.sender_note_short | Admins may review this message. |
-| chat.flag.learn_more | Why am I seeing this? |
-| chat.flag.learn_more_body | This app keeps phone numbers and emails private for everyone's safety. Please keep conversations here. Admins can read every group. |
-| chat.flag.dismiss | Got it |
+A message with a phone number, an email address, a link or words like "WhatsApp me" is sent as normal and flagged for admins (M10). Nobody in the group is told, including the sender (lead decision, 15 Dec 2026: telling the sender teaches them to reword it). Members learn that admins can read every group from `info.rules_body`.
 
 ## 6. Group info (`info`)
 
@@ -988,8 +980,8 @@ Use these words, and only these, in every text, in the code and in guides.
 Before launch, someone with authority must read these. They touch privacy, children's data, consent, or the institute's promises.
 
 1. **[review] Retention and permanence.** `info.rules_body`, `chat.composer.rule_note`, `people.deactivate.body` and `history.export.keep_safe` say that messages are never deleted and stay under a person's name. Users are in the UK, the UAE and India, and many are children. A lawyer should confirm what the app may promise, what it must say about keeping data, and how a deletion request is handled (decision M11).
-2. **[review] Admin visibility.** `history.admin_banner`, `info.rules_body` and `chat.flag.learn_more_body` say that admins can read every group. Confirm the client is happy to say this in the app, and that it matches what families have been told.
-3. **[review] Notice to the sender about flagged messages.** `chat.flag.sender_note` is shown once, to the sender only (M10). Confirm the client accepts the wording and that telling the sender is what they want.
+2. **[review] Admin visibility.** `history.admin_banner` and `info.rules_body` say that admins can read every group. Confirm the client is happy to say this in the app, and that it matches what families have been told.
+3. **[settled] Notice to the sender about flagged messages.** Dropped by the lead on 15 Dec 2026: the sender is not told. Tell the client.
 4. **[review] "Removed by admin" and hidden originals.** `chat.message.removed`, `flags.hide.body` and `flags.hidden.original_note`. Confirm that members need not be told the reason (M9).
 5. **[review] Notifications.** `notify.explain` and `notify.explain_privacy` say what a notification shows and that there are no adverts. Check this matches the final design. Check any consent wording needed in the UAE, UK and India for notifications to children's phones.
 6. **[review] Exports.** `history.export.includes_note`, `history.export.privacy_note` and `history.export.success_logged`. Confirm who may export, and what a lawyer wants said about handling exports.
