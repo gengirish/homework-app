@@ -1,5 +1,7 @@
 # Emails
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 Plain text only. Sent through Supabase custom SMTP (decision D11). Names and addresses are invented. Placeholders are in {braces}.
 
 Rules for every email:

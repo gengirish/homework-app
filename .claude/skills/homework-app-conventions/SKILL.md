@@ -5,6 +5,8 @@ description: How code in this repo is written - pages, server actions, forms, er
 
 # Homework App conventions
 
+> **Replanned on 15 Dec 2026:** the product is now a group messaging app, and the product rules in `CLAUDE.md` changed. The patterns for pages, actions, forms, errors and tests below still apply. Lines about homework, submissions, WhatsApp, reminders or India time do not: follow `PLAN.md` section 4 instead. `docs/rls-matrix.md` describes the homework app until task A.4 rewrites it. Task A.2 rewrites this file.
+
 The database decides who can do what. Screens only explain it. `docs/rls-matrix.md` is the authority.
 
 ## A page

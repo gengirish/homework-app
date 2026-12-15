@@ -2,61 +2,77 @@
 
 **Settled on 13 Dec 2026:** this is the client's own separate app, built from scratch with no code from other projects.
 
-The project owner accepted sensible defaults for D1–D11 on 13 Dec 2026. The client has **not** confirmed them. D12 was added later and is only a proposal.
-Agents: build to these and don't ask again. If an answer changes, update this file first.
+**Replanned on 15 Dec 2026:** after the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product is a group messaging app, not the homework app. Decisions M1–M18 replace D1–D12. Agents: build to these and don't ask again. If an answer changes, update this file first.
+
+## Decided by the client at the meeting (15 Dec 2026)
+
+- Web app first, installed from the browser to the home screen. Android and iOS store apps only later, on request.
+- Group chat only: names visible, phone numbers fully hidden, no direct messages.
+- Admins create every account from the back end, with name, phone and optional email. No invitation, no OTP.
+- Admins create groups by subject and class and add the teacher, students and parents. A student in four subjects is in four groups.
+- Text, images and PDFs. Everything is kept permanently as an audit trail.
+- Teachers, students and parents can't delete or edit messages; only admins can remove them.
+- No voice notes. No broadcast to all groups; communication is per group.
+- Groups are archived, not deleted, and can be restored.
+- Fee reminders and automation are out; they fit better in the LMS.
+
+## Decisions with defaults
+
+**Confirm** = ask the client in phase A, because it is expensive to change or they will notice it.
 
 | # | Decision | Cost of changing it later |
 |---|---|---|
-| D1 | Each student logs in with a unique email. Siblings who share a parent's inbox use plus-addresses (`parent+riya@example.com`). If an address can't receive mail, the admin sets a temporary password, which must be changed at first login | **High:** login design |
-| D2 | Teachers create groups, only from students assigned to them | Medium: schema and policies |
-| D3 | Numeric marks out of `max_marks`, plus an optional free-text grade of up to 10 characters | Low |
-| D4 | On transfer, the old teacher loses access to the student, their work and the chat at once. The admin can reassign homework to the new teacher. Chat history stays visible to admins only; the student starts a new chat with the new teacher | **High:** policies |
-| D5 | Keep messages and files; no automatic deletion. Only an admin can erase, and the log records that it happened without the erased content | Medium: needs legal advice before phase 4 |
-| D6 | WhatsApp alerts go to the guardian's phone, only with recorded opt-in and consent | Low |
-| D7 | Assume there is no WhatsApp Business number or verified Meta account; start verification now | None |
-| D8 | Plan for 500 students and 30 teachers | Low: plan size only |
-| D9 | Use a Vercel subdomain for the pilot. Who pays for the services is still open | Low |
-| D10 | No Android APK for the pilot | Low |
-| D11 | Resend for invites and password resets, through Supabase custom SMTP | Low |
-| D12 | **Proposed, not yet accepted.** The client owns the Supabase, Vercel, GitHub and Meta accounts and all the data, and gives the project owner admin access | **High:** moving live accounts |
+| M1 | **Confirm.** Login ID is the person's mobile number, typed with a country picker (UAE, US, UK, India first). Each person has their **own** password, set by a coordinator when the account is made and given to them on an existing channel. People stay signed in on their phone until they sign out, so they rarely type it. A forgotten password is reset by a coordinator in seconds; no email or SMS is involved. Admins need at least 12 characters. **Not one common password:** anyone who knew it and a name could sign in as that teacher or parent, and even as a coordinator, and post in their name, which destroys the messages' value as proof; and one person's access can't be removed without changing everyone's | **High:** login design |
+| M2 | **Confirm.** A login ID belongs to one person. If a student has no phone or shares a parent's, the coordinator gives the student the parent's number with a letter added (for example `+971501234567b`) | Medium |
+| M3 | Roles: `admin` (the two leads and four coordinators, with equal powers, except that only a lead can add or remove an admin), `teacher`, `student`, `parent`. Members see each other's name and a label: Teacher, Student, or "Parent of Riya" | Medium: schema and policies |
+| M4 | Only admins create, name and tag groups (subject and class) and add or remove members. Adding a student offers to add their linked parents too. A teacher can be in many groups | Medium |
+| M5 | **Confirm.** Someone added to a group later sees its whole history, so a replacement teacher has the context | Low |
+| M6 | Someone removed from a group loses access to all of it at once, history included. Their earlier messages stay, under their name | Medium: policies |
+| M7 | **Confirm.** An archived group is read-only and disappears from members' lists; admins can still read and export it. Restoring brings it back with its history. Groups are never deleted | Low |
+| M8 | Messages: text up to 2,000 characters; photos (JPG, PNG; iPhone HEIC converted) and PDFs up to 10 MB. No other file types, no video or audio | Low: a setting |
+| M9 | **Confirm.** Admins can **hide** a message: members see "Removed by admin", and the original stays in `audit_log` for admins. Admins can't change someone else's words, because an edited message is no longer proof of what was sent; to correct one, an admin hides it and posts the right version. (The client said "delete or edit") | Low |
+| M10 | **Confirm.** A message with a phone number, email, link or phrases like "WhatsApp me" is flagged for admins, not blocked. Blocking such messages from teachers is a one-line change if the client prefers | Low |
+| M11 | Keep all messages and files permanently; no automatic deletion. Only an admin can erase content, for a legal request, and the log records that it happened. **Needs legal advice before launch:** users are in the UK, UAE and India, and many are minors | Medium |
+| M12 | Alerts are web push only: every new message notifies every member except the sender, showing the group name, the sender's name and the first line. Unread counts in the app, and on the icon where the phone supports it. iPhones need iOS 16.4 or later and the app added to the home screen. No WhatsApp, SMS or email alerts | Low |
+| M13 | Times are shown in each viewer's own device time zone (replaces "always India time") | Low |
+| M14 | Teachers, students and parents use the same screens; admins have their own area and can open any group | Low |
+| M15 | Admins post in a group like anyone else, labelled Admin. There is no way to post to many groups at once | Low |
+| M16 | **Proposed, not yet accepted** (was D12). The client owns the Supabase, Vercel and GitHub accounts and all the data, and gives the project owner admin access. Production goes in those accounts at phase D | **High:** moving live accounts |
+| M17 | **Ask the client.** Numbers at launch and by March: students, parents, teachers, groups. Until then, plan for 400 students, 500 parents, 40 teachers and 500 groups | Low: sizing only |
+| M18 | The homework app's phases 2–5 stop. Its code stays in git (tag `homework-phase-2`); phase B removes the homework tables and screens. Hosting runs on the free plans until the client approves costs | Low |
 
-## Confirm with the client before phase 1
-D1, D4 and D12, because they are the most expensive to change.
+## How M1 is built (task B.1, checked 15 Dec 2026)
 
-## Only the client can settle
-D5 (retention and erasure), D7 (Meta account) and D9 (billing and domain).
+Supabase's own phone-and-password sign-in refuses with `phone_provider_disabled` unless the phone provider is turned on, and turning it on also opens Auth's SMS-code endpoints, which we don't want and have no SMS provider for. Checked against the local Auth: an admin can create a user with a phone and password, but that user can't sign in.
 
-## Working choices from phase 0
-`.kiro/specs/homework-app/design.md` section 12 lists 47 smaller choices (C1-C47). The lead made them, and the owner accepted them at Gate 0 on 14 Dec 2026. Confirm these with the client, because families and teachers will notice them:
+**So:** the person types their phone number; our server turns it into the login ID (E.164 digits, plus the letter from M2 if any) and signs in to an Auth email-and-password account whose address is made from that ID on a domain that receives no mail. The phone provider stays off. This keeps the phase 1 sign-in code and its tests (K4, K5, the password trigger). The real phone number lives only in `person_contacts`. Changing someone's number changes their login ID and ends their sessions (as C33/C46 did for emails).
 
-- **C5** Late work is always accepted and marked late.
-- **C9** Published homework can't be edited, extended or withdrawn.
-- **C12** When a student changes teacher, the student loses the old chat too, for good, even if the change was a mistake.
-- **C15** If WhatsApp isn't ready, alerts go by email to the student's login address, which a guardian may not read.
-- **C40** If homework text names a student who has left, its author still sees the name.
-- **C42** How to erase everything about one student is still open. It needs legal advice before phase 4.
+## Superseded on 15 Dec 2026
 
-## Choices made in phase 1
+D1 (email login) → M1. D2 (teachers make groups) → M4. D3 (marks) and D4 (teacher transfer) → no longer apply. D5 (retention) → M11. D6 and D7 (WhatsApp, Meta) → dropped by M12. D8 → M17. D9 (domain and billing) still open, now under M16. D10 (APK) → the client decided on the web app first. D11 (Resend email) → dropped: no email is sent. D12 → M16.
+
+Choices C1–C47 in `.kiro/specs/homework-app/design.md` were for the homework app. Phase A rewrites the specs; carry over only those that still apply.
+
+## Choices made in phase 1 that still apply
 
 | # | Choice | Why |
 |---|---|---|
 | F1 | The approved wireframe styles are the component library (`src/app/components.css`, `src/components/ui`). **shadcn/ui is not used** | The owner approved these exact screens, checked at every width. A second library would only be restyled to match |
 | F2 | Confirmations are pages, not pop-ups, as in the wireframes | Works with the back button and small phones |
-| F3 | A suspended user is **not** also banned in Supabase Auth. `profiles.status` alone blocks them | Auth answers "banned" even to a wrong password, so anyone could learn that an account is suspended. R1.3 asks for the explanation only after the right password. Replaces the second layer in `design.md` 7.2 |
-| F4 | Invite and reset links go to a page that uses the token only when the form is sent, and live 24 hours | Mail scanners open links in advance and would use them up. Supabase has one lifetime for both kinds. Its Security Advisor may warn about anything over an hour |
-| F5 | New code `archived`: nobody can be assigned to an archived class, section or subject | Missing from the matrix |
-| F6 | The live channel is only a hint. Screens read messages again after joining and when the app comes back to the front | For a few seconds after Realtime starts, it accepts joins but misses events |
+| F3 | A suspended user is **not** also banned in Supabase Auth. `profiles.status` alone blocks them | Auth answers "banned" even to a wrong password, so anyone could learn that an account is suspended |
+| F5 | New code `archived`: nobody can be added to an archived class, subject or group | Missing from the matrix |
+| F6 | The live channel is only a hint. Screens read messages again after joining, when the app comes back to the front, and every 60 seconds while open | For a few seconds after Realtime starts, it accepts joins but misses events. The client expects a refresh about every minute |
+
+F4 (invite and reset links) no longer applies: there are no emailed links.
 
 ## Accepted risks (the owner should know)
 
-Supabase Auth is a public service, and no setting or trigger of ours closes these. Tested on 14 Dec 2026 against the local Auth server.
+Tested on 14 Dec 2026 against the local Auth server, for email logins. **Check again in task B.1** once the login ID is a phone number: K1 would then let someone test whether a phone number has an account, which hints that the family is a client.
 
 | # | What someone could do | Why it is limited |
 |---|---|---|
-| K1 | Without signing in, test whether an email address has an account: Auth's one-time-code call answers differently, and so does a second reset request within a short time | Shows only "an account exists": no name, role or school data. Auth limits tries per source, and the CAPTCHA in task 4.8 covers both calls. **Our own screens give the same answer in every case** |
+| K1 | Without signing in, test whether a login has an account: Auth's one-time-code call answers differently, and so does a second reset request within a short time | Shows only "an account exists": no name, role or group. Auth limits tries per source. **Our own screens give the same answer in every case** |
 | K2 | While signed in, test the same thing by asking to change their own email to a guessed address | As K1. The change itself is always refused |
-| K3 | While signed in, make the app's sender email any address, through the same call. Auth sends the message before our trigger refuses | The message says that nothing was changed, and Auth limits how many are sent |
-| K4 | Closed on 14 Dec 2026. A sign-in with a link or code sent by email gives nothing, because only a sign-in with a password counts. (The address could be a stranger's, typed by mistake) | - |
-| K5 | Closed on 14 Dec 2026. Auth let anyone with a signed-in phone set a new password without the old one, even while paused. The database now refuses a password that our server hasn't approved | - |
-
-If K1 is not acceptable, the fix is to put every Auth call behind our own server with a CAPTCHA, which Supabase doesn't support directly. Raise it before task 4.8.
+| K3 | While signed in, make Auth send a message to any address, through the same call | Moot if no mail sender is configured (M12); check in B.1 |
+| K4 | Closed on 14 Dec 2026. A sign-in with a link or code gives nothing, because only a sign-in with a password counts | - |
+| K5 | Closed on 14 Dec 2026. The database refuses a password change that our server hasn't approved | - |

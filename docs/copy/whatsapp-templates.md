@@ -1,5 +1,7 @@
 # WhatsApp message templates
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 Ready to submit to Meta for approval. The reader is the guardian (decision D6), so each message names the child and says what to do next. English first, then Hindi.
 
 Status: draft, 13 Dec 2026. Nothing here has been submitted. Do not send any real message before a person approves it (CLAUDE.md, rule 9).

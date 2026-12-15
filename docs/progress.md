@@ -1,10 +1,41 @@
 # Progress
 
+## Replanned, 15 Dec 2026
+
+After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product is a **group messaging app**. `PLAN.md` now has phases A–D (launch by 6 Jan 2027) and `docs/decisions.md` has M1–M18. The homework phases 2–5 have stopped: the gate 2 phone test is no longer needed. Section 3 of `PLAN.md` lists what is kept, reworked and removed.
+
+| Phase | Gate | State | Date |
+|---|---|---|---|
+| A. Scope | A: client signs off scope, login approach and wireframes | **Waiting for the client.** A.1–A.6 done; B.1 done early | 15 Dec 2026 |
+| B. Foundation | B | Not started | – |
+| C. Messaging | C | Not started | – |
+| D. Pilot and launch | D | Not started | – |
+
+## Phase A
+
+| Task | Result |
+|---|---|
+| A.1 Login proposal | `docs/client/login-proposal.md`, also a private page for the owner to share |
+| A.2 Repo | Tag `homework-phase-2`; CLAUDE.md, decisions, progress updated; old specs, copy and matrix marked superseded. The stopped alert queue is on branch `homework-phase-3-alerts`. **Still to do:** rewrite the conventions skill (a note at its top says what still applies) |
+| A.3 Specs | `.kiro/specs/messaging-app/`: 213 requirements in 15 modules, choices MC1–MC56, every requirement mapped to a task |
+| A.4 Matrix | `docs/rls-matrix.md`: 57 objects × 11 actors, 1,254 cells, 76 attacks; open only MO-01 (archived groups), MO-17 (groups of two), MO-19 (rechecked in B.2) |
+| A.5 Wireframes | `docs/wireframes/messaging/`: 9 screens, 107 states, checked at 375–1280 px |
+| A.6 Copy | `docs/copy/messaging.md`: 745 texts with unique ids; 10 items need the client's or a lawyer's review |
+| B.1 Login check | Supabase phone sign-in needs the phone provider on; we use an internal email address on `LOGIN_EMAIL_DOMAIN` (decisions.md) |
+
+Specs and matrix use one set of function names (design.md section 20), checked by script on 15 Dec 2026.
+
+**Gate A questions for the client:** M1 personal passwords; M2 the letter for a child on a parent's phone; M5 history for new members; M7 / MO-01 whether members can still read an archived group; M9 hide only, no edit; M10 flag or block contact details; M11 legal advice on keeping everything; M17 numbers; MO-17 whether a group of two is allowed; spreadsheet import of about 940 people (not in scope); push for coordinators on flags; Arabic; the app's name; Android shows a dot, not a number, on the icon; the sender of a flagged message is not told.
+
+Everything below this line is the record of the homework app, kept because most of it is reused.
+
+## Homework app phases (stopped)
+
 | Phase | Gate | State | Date |
 |---|---|---|---|
 | 0. Specs | 0: owner approves scope, wireframes and RLS matrix | Done. Approved by the owner | 14 Dec 2026 |
 | 1. Foundation | 1 | Done. The three gate conditions are met. CI has still never run (GitHub billing) | 14 Dec 2026 |
-| 2. Homework loop | 2 | **Online, waiting for the phone test.** Pull request 2 (`phase-2` into `main`) | Online 15 Dec 2026 |
+| 2. Homework loop | 2 | Online; phone test dropped at the replan. Pull request 2 (`phase-2` into `main`) merged | Online 15 Dec 2026 |
 
 ## Phase 0
 

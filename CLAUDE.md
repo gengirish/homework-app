@@ -1,19 +1,19 @@
-# Homework App
+# Group Messaging App
 
-A homework app for one school: admins, teachers and students. Read `PLAN.md` for the phases, `docs/decisions.md` for settled decisions and `docs/progress.md` for where things stand. If `PLAN.md` and `docs/decisions.md` disagree, `docs/decisions.md` wins.
+A mobile-first group messaging app for one tutoring institute: admins, teachers, students and parents, in groups by subject and class, with phone numbers hidden. Replanned from the earlier homework app on 15 Dec 2026. Read `PLAN.md` for the phases, `docs/decisions.md` for settled decisions and `docs/progress.md` for where things stand. If `PLAN.md` and `docs/decisions.md` disagree, `docs/decisions.md` wins.
 
 ## Product rules that must never break
 
-1. A teacher can read or write data only for students currently assigned to them. The database enforces this with RLS, not the screens.
-2. Teachers never see a student's phone, email or address, through any table, view, API response, error message or export.
-3. Only admins create accounts. There is no self sign-up.
-4. A submitted version is locked. Changes need a new version, opened by the teacher returning the work.
-5. Submission time comes from the database clock, never from the browser.
-6. Only an admin can hide or delete a chat message, and the original stays in `audit_log`.
-7. Files are never public. Check access first, then issue a short-lived signed URL.
-8. A suspended or deactivated user loses access at once, even with a valid session token.
+1. A person can read or write messages only in groups they currently belong to. Admins can read every group. The database enforces this with RLS, not the screens.
+2. Nobody but an admin ever sees another person's phone number or email, through any table, view, API response, push notification, error message or export. Members see only names and a role label.
+3. Only admins create accounts and groups, and add or remove members. There is no self sign-up and no invitation.
+4. There are no direct messages. Every message belongs to a group, and nobody can start a conversation with one person.
+5. Message time comes from the database clock, never from the browser.
+6. Only an admin can hide a message; nobody can edit or delete one. Messages and files are kept permanently, and a hidden message's original stays in `audit_log`.
+7. Files are never public. Check group membership first, then issue a short-lived signed URL.
+8. A suspended or deactivated user, or one removed from a group, loses access at once, even with a valid session token.
 
-**Out of scope:** PDF annotation, calls, voice notes, exams, plagiarism checks, attendance, timetable, fees, parent accounts, multi-school, app-store listing, data migration.
+**Out of scope:** voice notes, calls, video, direct messages, broadcast to all groups, editing or deleting by members, fee reminders and automation, homework submission and marking, attendance, timetable, invoicing (these belong in the LMS), store apps for Android and iOS (later, on request), multi-school, data migration, PDF annotation.
 
 ## Agent team and working rules
 
@@ -34,7 +34,8 @@ A homework app for one school: admins, teachers and students. Read `PLAN.md` for
 6. **Independent review.** Give reviewers the code and the rules, not the lead's opinion of them.
 7. **Two failures, then stop.** If a builder fails the same task twice, the lead takes it over.
 8. **Stay in this repo.** Don't read, copy from or edit other projects on this machine, or use their keys. Open-source packages are fine.
-9. **Ask a person first** before anything that touches production, costs money, sends a real email or WhatsApp message, or deletes data.
+9. **Ask a person first** before anything that touches production, costs money, sends a real message or notification to real people, or deletes data.
+10. **One building session at a time.** Only the lead session builds in this checkout. Before starting work, check the other Claude sessions and `git status`; if another session is building or has uncommitted work, stop and ask the owner. Other sessions only read.
 
 **Full check (lead):**
 ```bash
@@ -57,7 +58,7 @@ REPORT: files changed, check results, assumptions, changes needed in shared file
 
 - Next.js 16 App Router, TypeScript strict, Tailwind 4, Supabase, pnpm, and our own small components in `src/components/ui` (no shadcn/ui, F1). Architecture is in `PLAN.md` section 4.
 - Look up library APIs in Context7 before writing code that uses them.
-- Show every date and time in India time (`Asia/Kolkata`); store them as `timestamptz`.
+- Show every date and time in the viewer's own device time zone (users are in the UAE, US, UK and India); store them as `timestamptz`.
 - Use invented names and `example.com` addresses in seeds, tests and wireframes. Never use a real person's details.
 
 @AGENTS.md

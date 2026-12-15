@@ -1,5 +1,7 @@
 # Requirements: homework app
 
+> **Superseded on 15 Dec 2026.** The client changed the product to a group messaging app (see `PLAN.md` and `docs/decisions.md`). Do not build from this file. It is kept for reference until phase A rewrites it.
+
 Status: draft for Gate 0, 13 Dec 2026. Read with `design.md` (how) and `tasks.md` (when and who).
 
 Order of authority: `docs/decisions.md`, then `PLAN.md`, then the PDF "Teacher–Student Homework App — Build Plan". Where those left a question open, this spec picks the simplest behaviour that keeps the eight product rules. Each pick is listed in `design.md`, section 12 "Choices made here", as C1, C2 and so on, and is cited here in brackets.
