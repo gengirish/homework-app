@@ -937,4 +937,12 @@ The lead settled every difference left after the first alignment. Decided by the
 4. **Members and `profiles`:** members read no `profiles` rows; `shares_group`, `sent_in_my_group` and the member column grants are not used (MC23, MC25).
 5. **Smaller items:** `rate_events` kinds are `upload`, `file_check`, `sign_in_fail` and `message` (MC54); the attachment kind comes from `attachment_mime` (MC55); archiving an archived group and restoring an open one change nothing and succeed (MC56). B.1 is done (MC1).
 
+6. **After the matrix alignment** (decided by the lead, 15 Dec 2026; matrix MO-21 to MO-23):
+   - `save_push_subscription` accepts only `https` endpoints on known push-service hosts (Google, Mozilla, Apple, Microsoft); anything else is `invalid_value` (MO-21, MA-41). B.2 checks the current host names.
+   - For an admin, `my_groups` returns no rows and `mark_read` gives `not_found` (MO-22, MA-76).
+   - Deletes on `groups`, `profiles`, `person_contacts`, `message_flags` and `parent_links` (outside `unlink_parent`) are refused by the `no_delete` trigger, the secret key included, as on `messages` and `group_members` (MO-23).
+   - Nobody reads back the encryption keys (`p256dh`, `auth`) of a push subscription, their own included; only the push sender uses them.
+   - Admins may call `group_messages` and get the same "Removed by admin" placeholders as members; hidden originals come from the admin history (`messages` with admin rights, and `audit_log`).
+   - `export_group` refuses a bad range or format with `invalid_value`.
+
 Nothing is left to reconcile; the matrix is aligned to this section.
