@@ -33,8 +33,10 @@ Publish one homework for each phone, because a student can hand in each one only
 |---|---|---|---|
 | 12 | Open the homework | 1 of 1 handed in. Opening and marking the answer comes in Phase 3 | |
 
-## The lead checks these on the hosted project
+## The lead checked these on the hosted project (all passed, 15 Dec 2026)
 
 - A download link stops working after 60 seconds, with Supabase's cache in between.
 - An old upload link can't change work that was handed in.
 - The hourly reminder job runs, and a stranger's request to its address doesn't start it.
+
+Riya's list has one extra homework from these checks, "Lead check ec7f (please ignore)". Skip it.
