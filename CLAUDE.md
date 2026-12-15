@@ -54,6 +54,18 @@ RUN: pnpm typecheck && pnpm lint && pnpm test <path>
 REPORT: files changed, check results, assumptions, changes needed in shared files
 ```
 
+## Feature test tracker
+
+Testers record results at https://claude.ai/artifact/P7VuoxUk3SZZPHNi9f7feG (slug `b3115472-abf4-4cbd-b03c-05bf63f66ed9`). Features live in its database, so update them with `db_write`, not by republishing.
+
+1. **The lead keeps it current.** When a user-facing task changes state, update `features/<id>` (id like `b6`) in the same turn as the commit or deploy: `planned` → `building` (a builder starts) → `built` (merged, not on the test site) → `ready` (on the test site; also set `meta/info.build`) → `released`. Add a row when a task is planned, and set `updated` to the date.
+2. **Write for testers.** Each row has `code`, `title`, `phase`, `order`, `area`, `status`, `summary`, `who`, `steps`, `expect` and optional `notes`. Write steps a non-developer can follow; take the expected results from the task's "done when" column and the product rules.
+3. **The page is public.** Never put in it phone numbers, emails, passwords, test-account logins, real or client names, app or preview URLs, keys, or anything from `docs/client/`. Test links and accounts go to testers privately.
+4. **Read results at every gate.** Before a gate or a deploy, read `results` with `db_list`. A `fail` or `blocked` on that gate's features is an open issue: record it in `docs/progress.md`, then fix it or get the owner's waiver.
+5. **Never edit or delete testers' results** (`results/<their id>`).
+6. **Sharing belongs to the owner.** Testers who record results must be invited as Editors. Republish only to change the layout, with `edit_version` and `shared_live: "public"`.
+7. Only the building session writes to the tracker; other sessions only read it (rule 10).
+
 ## Conventions
 
 - Next.js 16 App Router, TypeScript strict, Tailwind 4, Supabase, pnpm, and our own small components in `src/components/ui` (no shadcn/ui, F1). Architecture is in `PLAN.md` section 4.
