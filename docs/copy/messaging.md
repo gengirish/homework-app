@@ -50,6 +50,7 @@ Every label, button, heading, helper text, confirmation, success message, empty 
 | common.copied | Copied. |
 | err.generic | Something went wrong on our side. Try again in a minute. If it keeps happening, tell your coordinator. |
 | err.offline | You are not connected to the internet. Check your connection and try again. |
+| err.load_failed | Something went wrong on our side. Nothing was changed. Try again, and if it keeps happening, contact support. |
 | err.offline_banner | You are offline. You can read what is already here. New messages will come when you are back online. |
 | err.back_online | You are back online. |
 | err.slow | This is taking longer than usual. Wait a moment, or try again. |
@@ -313,7 +314,7 @@ Screen 3 of 9. Teachers, students and parents. Each row shows the group name, th
 | groups.empty_unread | Nothing unread. You are up to date. |
 | groups.empty_search | No group matches your search. Check the spelling, or clear the search. |
 | groups.loading | Loading your groups. |
-| groups.err.load | We could not load your groups. Check your connection and try again. |
+| groups.err.load | We could not load your groups. |
 | groups.err.offline | You are offline. Your groups will update when you are back online. |
 | groups.notice.added | You have been added to {group}. |
 | groups.notice.removed | You were removed from a group. It no longer appears here. |
@@ -351,7 +352,7 @@ Screen 4 of 9. Text up to 2,000 characters, photos and PDFs. Nobody can edit or 
 | chat.status.sending | Sending |
 | chat.status.sent | Sent |
 | chat.status.failed | Not sent |
-| chat.err.load | We could not load the messages. Check your connection and try again. |
+| chat.err.load | We could not load the messages. |
 | chat.err.offline | You are offline. You can read what is already here. You can send when you are back online. |
 | chat.err.reconnecting | Reconnecting. |
 | chat.err.reconnected | You are back online. |
@@ -483,7 +484,7 @@ Screen 6 of 9. Create, edit, reset password, suspend, link parent. Leads and coo
 | people.empty_search | No one matches your search. Check the spelling or clear the search. |
 | people.empty_filter | Nobody is in this list. |
 | people.loading | Loading people. |
-| people.err.load | We could not load the people. Try again. |
+| people.err.load | We could not load the people. |
 | people.no_permission | Only admins can manage people. |
 
 ### 7.2 Add or edit a person
@@ -669,7 +670,7 @@ Screen 7 of 9. Create a group, choose members, archive, restore. A student in fo
 | agroups.empty_archived | There are no archived groups. |
 | agroups.empty_search | No group matches your search. Check the spelling or clear the search. |
 | agroups.loading | Loading groups. |
-| agroups.err.load | We could not load the groups. Try again. |
+| agroups.err.load | We could not load the groups. |
 | agroups.no_permission | Only admins can manage groups. |
 
 ### 8.2 Create or edit a group

@@ -22,10 +22,28 @@ import {
 
 export type Role = Database["public"]["Enums"]["user_role"];
 export type Status = Database["public"]["Enums"]["user_status"];
-export type PersonRow = Database["public"]["Functions"]["admin_people"]["Returns"][number];
 
 export const roles = ["teacher", "student", "parent", "admin"] as const satisfies readonly Role[];
 export const statuses = ["active", "suspended", "deactivated"] as const satisfies readonly Status[];
+
+/**
+ * One row of admin_people. Its left join gives a profile with no person_contacts row (the old homework
+ * profiles) a null phone, suffix and email, which the generated type doesn't show. A contact field that
+ * isn't text becomes null rather than failing the row, so one bad row can't take down the People list.
+ */
+export const personRow = z.object({
+  person_id: z.string(),
+  role: z.enum(roles),
+  full_name: z.string(),
+  display_name: z.string(),
+  status: z.enum(statuses),
+  is_lead: z.boolean(),
+  phone: z.string().nullable().catch(null),
+  login_suffix: z.string().nullable().catch(null),
+  email: z.string().nullable().catch(null),
+  created_at: z.string(),
+});
+export type PersonRow = z.infer<typeof personRow>;
 
 const phoneMessages = { empty: t("people.form.err.phone_empty"), format: t("people.form.err.phone_format") };
 const nameEmpty = t("people.form.err.name_empty");

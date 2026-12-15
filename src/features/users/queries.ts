@@ -1,14 +1,39 @@
 import "server-only";
 
-import type { PersonRow } from "@/lib/contracts/people";
+import { personRow, type PersonRow } from "@/lib/contracts/people";
+import { toE164 } from "@/lib/phone";
 import { createClient } from "@/lib/supabase/server";
+
+/**
+ * Checks each row on its own, so one bad row can't fail the list. A row with no usable phone is kept
+ * (the screens show "—"); a row that can't be read at all is left out. Both are counted in a server
+ * warning that names no person: no id, phone or email is logged (rule 2).
+ */
+export function readPeople(data: readonly unknown[]): PersonRow[] {
+  const people: PersonRow[] = [];
+  let unreadable = 0;
+  let noPhone = 0;
+  for (const raw of data) {
+    const parsed = personRow.safeParse(raw);
+    if (!parsed.success) {
+      unreadable += 1;
+      continue;
+    }
+    if (toE164(parsed.data.phone) === null) noPhone += 1;
+    people.push(parsed.data);
+  }
+  if (unreadable > 0 || noPhone > 0) {
+    console.warn(`admin_people: ${noPhone} without a usable phone, ${unreadable} unreadable and left out`);
+  }
+  return people.sort((a, b) => a.full_name.localeCompare(b.full_name, "en"));
+}
 
 /** Everyone, with phone and email: admins only, because the database function refuses anyone else. */
 export async function getPeople(): Promise<PersonRow[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_people");
   if (error) throw new Error("Could not read the people");
-  return [...data].sort((a, b) => a.full_name.localeCompare(b.full_name, "en"));
+  return readPeople(data);
 }
 
 /** One person, or null when there is no one with that id. A missing id and one that is not allowed look the same. */
