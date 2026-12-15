@@ -29,10 +29,10 @@ The lead does B.1 to B.4 first. Then run B.5 to B.8 together, then B.9.
 
 **Notes**
 
-- B.1 follows `design.md` section 6.2, "How B.1 chooses", and repeats the K1–K3 tests with login IDs.
-- B.2: "the functions in section 4" means `PLAN.md` section 4. `design.md` sections 2 and 7 list every object to drop, keep, rework and add, including the functions this spec adds (`update_group`, `group_messages`, `set_lead`, `link_parent`, `unlink_parent`, `save_push_subscription`, `delete_push_subscription`, `push_health`, `sweep`, `erase_message`). The push functions and the outbox trigger may wait for C.1; their tables are created here. Ask the owner before dropping anything on the hosted database.
+- B.1 is done: every login is an internal email address made from the login ID, and the phone provider stays off (`docs/decisions.md`, "How M1 is built"; `design.md` section 6.2, MC1). B.2 checks that hosted Auth accepts the domain in `LOGIN_EMAIL_DOMAIN` (a subdomain the client owns with no mail records, MC3) and repeats the K1–K3 tests against hosted Auth with login IDs.
+- B.2: "the functions in section 4" means `PLAN.md` section 4. `design.md` sections 2 and 7 list every object to drop, keep, rework and add, including the functions this spec adds (`update_group`, `group_messages`, `set_lead`, `link_parent`, `unlink_parent`, `admin_people`, `approve_login_change`, `save_push_subscription`, `delete_push_subscription`, `push_health`, `sweep`) and the helper `admin_target_ok`. `design.md` section 20 is the one list of final names (MC50). Access tokens are set to 10 minutes (MC32). `erase_content` is written only if the legal advice requires it (MC44). The push functions and the outbox trigger may wait for C.1; their tables are created here. Ask the owner before dropping anything on the hosted database.
 - B.4 holds the login ID contract (`design.md` section 6.1) and the time formatting helper (section 15), since both are shared files.
-- B.6 carries R14.17 because it removes the invite and reset email paths.
+- B.6 carries R14.17 because it removes the invite and reset email paths. There is no forced password change at first sign-in (R1.12, MC5).
 - B.8 also manages subjects and classes (R3.2), which live on the admin groups screens.
 
 ## Phase C: Messaging (26–31 Dec)
@@ -59,7 +59,7 @@ The lead does B.1 to B.4 first. Then run B.5 to B.8 together, then B.9.
 - C.1 carries the contact flag (R9.1–R9.8, R9.12): `PLAN.md` describes the trigger in phase C but gives it no task, and C.1 is the lead's database task in this phase. The trigger may already exist from B.2; C.1 extends it as in `design.md` section 11 and adds the example tables to pgTAP.
 - C.1 also carries the hourly sweep (R6.15, R13.8) on the same schedule as push retries (MC49). The phase 2 review requires leftover files to be deleted before real people use the app.
 - C.2 uses the file library built in phase 2 (`features/files`); if a change is needed there, the builder asks for it in its report.
-- C.4 carries erasure of a single message (R13.5, R13.6, MC44) and the push health panel (R11.16, MC41). Both are P1, like the flag queue and export, and follow the "If late" rule above.
+- C.4 carries erasure of a single message by a lead through `erase_content` (R13.5, R13.6, MC44), built only if the legal advice requires it, and the push health panel (R11.16, MC41). Both are P1, like the flag queue and export, and follow the "If late" rule above.
 - C.5's R15.3 checks the queued push rows, not delivery to a real phone; Gate C covers real phones.
 
 ## Phase D: Pilot and launch (1–6 Jan)

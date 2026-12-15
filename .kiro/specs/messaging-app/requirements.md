@@ -19,7 +19,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | Admin | A person with role `admin`: the two leads and four coordinators (M3) |
 | Lead | An admin with `is_lead` set. Only a lead can add or change an admin (M3) |
 | Member | A teacher, student or parent with a current membership of a group: added and not removed since |
-| Active | The account's status is `active`, the session is live, and (admins only) the first-sign-in password change is done (MC5) |
+| Active | The account's status is `active` and the session is live |
 | Can read a group | Active, and either an admin or a member of that group while it isn't archived |
 | Login ID | The person's mobile number in international form, with an optional letter for a shared phone (M2), for example `+447700900123b` (MC2) |
 | Label | What members see next to a name: Teacher, Student, Parent of Riya, or Admin (M3) |
@@ -67,14 +67,14 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R1.9 | WHEN a person signs out, THE SYSTEM SHALL end that session, remove that device's push subscription (R11.14), clear the icon badge, leave nothing of theirs in the service worker's cache, and refuse the old token in direct API calls. |
 | R1.10 | WHEN a signed-in person changes their own password, THE SYSTEM SHALL ask for the current one, require at least 8 characters (12 for admins), refuse a new password equal to the current one, end every other session of theirs, and keep them signed in on this device (MC4, MC6). |
 | R1.11 | IF anyone tries to change a password without going through the app's server, for example by calling Auth directly with a stolen session, THE SYSTEM SHALL refuse (K5). |
-| R1.12 | WHEN a new admin first signs in with the password a lead set, THE SYSTEM SHALL require a new password of at least 12 characters before showing anything, and SHALL refuse every data request, function, file link and live channel until it is set, also to direct API calls (MC5). |
+| R1.12 | WHEN anyone, admins included, first signs in with the password they were given, THE SYSTEM SHALL let them in without forcing a change (MC5). IF a password shorter than 12 characters is set for an admin, by anyone, THE SYSTEM SHALL refuse it on the server (M1). |
 | R1.13 | IF a person opens a page for another role, such as a parent opening `/admin/people`, THE SYSTEM SHALL show the no-permission page and return none of that page's data. |
 | R1.14 | IF a signed-in person tries to change their own login (the Auth email or phone), role, status, names or `is_lead` through the API, THE SYSTEM SHALL refuse and leave them unchanged. |
 | R1.15 | IF sign-ins fail repeatedly from one source, including direct calls to Auth, THE SYSTEM SHALL block further tries from that source for a time. IF one login ID fails 10 times in 15 minutes through the sign-in page, THE SYSTEM SHALL refuse that login ID on the page for 15 minutes with a message to wait or ask the coordinator (MC9). |
 | R1.16 | WHEN a person opens their profile, THE SYSTEM SHALL show their own full name, display name, label and login number, and SHALL let them change only their password and turn notifications on or off for this device (C20). |
 | R1.17 | THE SYSTEM SHALL show "Forgot your password? Ask your coordinator." on the sign-in page, with no reset link. |
 | R1.18 | IF sign-in fails because the device is offline or the server can't be reached, THE SYSTEM SHALL say to check the connection, and SHALL NOT say the password is wrong. |
-| R1.19 | THE SYSTEM SHALL send no SMS and no email for any part of sign-in, and SHALL have no SMS or email provider configured. The login mechanism chosen in task B.1 SHALL be written in `docs/decisions.md` (MC1). |
+| R1.19 | THE SYSTEM SHALL send no SMS and no email for any part of sign-in, and SHALL have no SMS or email provider configured. Every login SHALL be an internal email address made from the login ID at the domain in `LOGIN_EMAIL_DOMAIN`, which has no mail records, with Auth's phone provider off, as recorded in `docs/decisions.md`, "How M1 is built" (MC1, MC3). |
 | R1.20 | WHEN the sign-in page is shown at 375 px, THE SYSTEM SHALL show the country picker, number, password, a show-password toggle and the sign-in button without sideways scrolling, with the number field opening the phone keypad. |
 
 ## R2. People and accounts (P0)
@@ -87,7 +87,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 |---|---|
 | R2.1 | WHEN an admin creates a person with a role (teacher, student or parent), full name, display name, mobile number and country, and optionally an email, THE SYSTEM SHALL create the login, the profile and the contact record in one step, and SHALL show the password once. |
 | R2.2 | WHEN an admin creates a person or resets a password, THE SYSTEM SHALL suggest an easy password of a short word, a dash and four digits, such as `mango-4821`, which the admin may replace. IF the password is shorter than 8 characters (12 for an admin), THE SYSTEM SHALL refuse (MC4). |
-| R2.3 | IF the login ID already belongs to an account, THE SYSTEM SHALL refuse, create nothing, and suggest adding a letter for a shared phone (M2). |
+| R2.3 | IF the login ID already belongs to an account, THE SYSTEM SHALL refuse with `phone_taken`, without repeating the number, create nothing, and suggest adding a letter for a shared phone (M2, MC51). |
 | R2.4 | WHEN an admin ticks "shares a phone" and picks a letter from `a` to `z`, THE SYSTEM SHALL make the login ID the number followed by that letter, and SHALL accept the shared number as the person's phone. |
 | R2.5 | IF any step of creating an account fails, THE SYSTEM SHALL leave no account that can reach data, and SHALL tell the admin that it failed. |
 | R2.6 | WHEN an admin resets a person's password, THE SYSTEM SHALL set the new password, show it once, end every session of that person and delete their push subscriptions, so that a lost phone stops working and stops showing message previews at once (MC7). |
@@ -97,7 +97,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R2.10 | WHEN an admin deactivates a person, THE SYSTEM SHALL do the same as for suspension, and SHALL also leave them out of group member lists. Their messages SHALL stay, under their name (MC12). |
 | R2.11 | WHEN an admin makes a suspended or deactivated person active again, THE SYSTEM SHALL give back access to the same groups, and SHALL end their old sessions so that they sign in again. |
 | R2.12 | IF an admin tries to suspend or deactivate their own account, or the last lead who can still act, THE SYSTEM SHALL refuse. |
-| R2.13 | IF a coordinator tries to create an admin, make an admin a lead, or edit, suspend, deactivate, reactivate or reset the password of any admin, THE SYSTEM SHALL refuse. A lead SHALL be able to do all of these to any admin except themselves (M3, MC10). |
+| R2.13 | IF a coordinator tries to create an admin, make an admin a lead, or edit, suspend, deactivate, reactivate, reset the password of, or change the login ID or phone of any admin, THE SYSTEM SHALL refuse. A coordinator may still change their own names and their own password. A lead SHALL be able to do all of these to any admin except themselves (M3, MC10). |
 | R2.14 | WHEN an admin links a parent to a student, THE SYSTEM SHALL store the link. A parent MAY have several students and a student several parents. IF the first person isn't a parent, the second isn't a student, or the link exists, THE SYSTEM SHALL refuse or change nothing. |
 | R2.15 | WHEN an admin unlinks a parent from a student, THE SYSTEM SHALL remove the link and write an audit entry, and SHALL leave both people's group memberships as they are. |
 | R2.16 | IF a teacher, student or parent tries to create, edit, suspend, deactivate, link or reset the password of any account, THE SYSTEM SHALL refuse. |
@@ -126,7 +126,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R3.8 | WHEN an admin removes a student, THE SYSTEM SHALL offer to remove that student's linked parents who have no other linked child still in the group, and SHALL remove those ticked in the same step (MC16). |
 | R3.9 | WHEN someone is added to a group, including someone removed earlier, THE SYSTEM SHALL let them read its whole history, and SHALL start their unread count at zero (M5, MC15). |
 | R3.10 | IF anyone tries to delete a membership, THE SYSTEM SHALL refuse. Removal SHALL keep the record of when the person was added and removed, and by whom. |
-| R3.11 | WHEN an admin archives a group, THE SYSTEM SHALL at once make it read-only for everyone, take it off every member's list, refuse every member's reads, sends, file links and live channel joins, and keep it readable and exportable by admins (M7, MC17). |
+| R3.11 | WHEN an admin archives a group, THE SYSTEM SHALL at once make it read-only for everyone, take it off every member's list (at their next list refresh, within 60 seconds), refuse every member's reads, sends, file links and live channel joins, and keep it readable and exportable by admins (M7, MC17). |
 | R3.12 | WHEN an admin restores an archived group, THE SYSTEM SHALL bring it back to its members' lists with its whole history. IF a group that isn't archived now has the same name, THE SYSTEM SHALL refuse with `name_taken`. |
 | R3.13 | IF anyone, admins included, tries to delete a group, THE SYSTEM SHALL refuse. |
 | R3.14 | IF a teacher, student or parent tries to create, rename, retag, add to, remove from, archive or restore a group, THE SYSTEM SHALL refuse. |
@@ -174,7 +174,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R5.12 | THE SYSTEM SHALL offer no way to message one person: no direct messages, no new conversation, and names that open nothing. Every message SHALL belong to exactly one group (rule 4). |
 | R5.13 | WHEN a member opens a group, THE SYSTEM SHALL show that institute admins can read it. |
 | R5.14 | WHEN an admin opens any group from the admin area, THE SYSTEM SHALL show its whole history, with hidden messages marked as hidden next to their original text, and SHALL let the admin post, labelled "Admin", unless the group is archived (M14, M15). |
-| R5.15 | IF anyone, admins included, sends to an archived group, THE SYSTEM SHALL refuse with `archived`. |
+| R5.15 | IF an admin sends to an archived group, THE SYSTEM SHALL refuse with `group_archived`. IF a member does, THE SYSTEM SHALL refuse with `not_found`, as for any group they can't read (MC17). |
 | R5.16 | WHEN a member has seen the newest message on the screen, THE SYSTEM SHALL move their read point to that message, never backwards, and update the unread count and badge (MC26). |
 | R5.17 | WHEN a message is hidden, THE SYSTEM SHALL show members "Removed by admin" in its place, with the sender's name and time, and no text or file. |
 | R5.18 | WHEN a group has no messages, THE SYSTEM SHALL say so and invite the first message; WHILE it loads, show placeholders; and IF it fails, show an error with "Try again". |
@@ -257,7 +257,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R9.8 | THE SYSTEM SHALL NOT flag ordinary class text such as "18/20", "14-12-2026", "questions 1 to 15 on page 204", "paper 0625/42", "class at 4:30 pm" or "call the register". |
 | R9.9 | WHEN a message is flagged, THE SYSTEM SHALL tell the sender in a calm note (R5.22), and SHALL NOT tell other members. |
 | R9.10 | WHEN a flagged or unflagged message has a file, THE SYSTEM SHALL mark it in the admin views as "File not checked", because the flag can't read text inside photos or PDFs. |
-| R9.11 | WHEN a flagged message is announced by push, THE SYSTEM SHALL show "New message" instead of its text (MC36). |
+| R9.11 | WHEN a flagged message is announced by push, THE SYSTEM SHALL show only "New message", with no sender name and no text (MC36). |
 | R9.12 | THE SYSTEM SHALL keep every pattern in one database function, tested with a table of examples that must and must not be flagged. |
 
 ## R10. Export (P1)
@@ -332,8 +332,8 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R13.2 | IF anyone, admins and the secret key included, tries to change or delete an `audit_log` row, THE SYSTEM SHALL refuse. Erasure (R13.5) is the one exception. |
 | R13.3 | IF a teacher, student or parent tries to read `audit_log`, THE SYSTEM SHALL return nothing. |
 | R13.4 | THE SYSTEM SHALL write an audit entry with actor, action, record and DB time for every event listed in `design.md` section 13. It SHALL never log a password, signed link or token, and for contact changes only the names of the fields. |
-| R13.5 | **P1.** WHEN an admin erases a message, gives a reason and confirms, THE SYSTEM SHALL remove its text and file from the table, from Storage and from every `audit_log` copy, show members "Removed by admin", and record who erased it, when and why, without the content (MC44). |
-| R13.6 | **P1.** IF a teacher, student or parent tries to erase anything, THE SYSTEM SHALL refuse. |
+| R13.5 | **P1, built only if the legal advice in M11 requires it.** WHEN a lead erases a message, gives a reason and confirms, THE SYSTEM SHALL remove its text and file from the table and from every `audit_log` copy, delete the file from Storage at the next hourly sweep, show members "Removed by admin", and record who erased it, when and why, without the content (MC44). |
+| R13.6 | **P1.** IF anyone who isn't a lead, coordinators included, tries to erase anything, THE SYSTEM SHALL refuse with `not_found` (MC44). |
 | R13.7 | THE SYSTEM SHALL have daily backups, and a restore SHALL have been tested before launch. |
 | R13.8 | THE SYSTEM SHALL delete push queue rows after 30 days and rate-limit rows after one day. They hold ids and counts only, never message content (MC39). |
 | R13.9 | Before launch with real people, `docs/decisions.md` SHALL record the legal advice on permanent retention for users in the UK, UAE and India, minors included (M11). |
@@ -354,7 +354,7 @@ The superseded homework spec is `.kiro/specs/homework-app/`. Parts of it are reu
 | R14.10 | THE SYSTEM SHALL give every screen a loading state, an empty state, an error state with a way to try again, and a no-permission state, using the texts in `docs/copy/`. |
 | R14.11 | WHEN a database function refuses a request, THE SYSTEM SHALL raise SQLSTATE `P0001` with a short code as the whole message and no detail or hint (C38). |
 | R14.12 | THE SYSTEM SHALL meet these criteria with 400 students, 500 parents, 40 teachers and 500 groups (M17), shown by a load test before launch. |
-| R14.13 | WHEN a person is suspended, deactivated or removed from a group, THE SYSTEM SHALL end the access concerned with their very next request, even with a valid session token (rule 8). |
+| R14.13 | WHEN a person is suspended, deactivated or removed from a group, THE SYSTEM SHALL end the access concerned with their very next request, even with a valid session token (rule 8). A live channel joined before MAY still pass message ids, never text, names or files, until the access token refreshes, at most 10 minutes later; this gap is accepted by the lead (MC32). |
 | R14.14 | WHEN the production smoke test ends, THE SYSTEM SHALL hold no test accounts or test data before real people are added. |
 | R14.15 | THE SYSTEM SHALL come with a coordinator guide and a family guide, each of which fits on a phone screen with pictures. |
 | R14.16 | THE SYSTEM SHALL run its database and server functions in the Mumbai region. |
