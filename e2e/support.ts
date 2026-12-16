@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError } from "@supabase/supabase-js";
 
 process.loadEnvFile(".env.local");
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -86,8 +86,11 @@ export async function makePerson(role: "student" | "teacher" | "parent" | "admin
   const slot = `${file}:${info.project.name}:${Math.min(info.retry, 1)}`;
   const start = 200 + block * 100 + offset + Math.min(info.retry, 1) * 25;
   // A number in this file's own slot can still be taken: by people from a run before the last db reset,
-  // or by tests before a failure, since the worker that takes over after a failure starts counting again.
-  // Then step on to the next number in the slot.
+  // by tests before a failure (the worker that takes over after a failure starts counting again), or by
+  // another worker running a copy of this file at the same time (--repeat-each). Then step on to the next
+  // number in the slot.
+  const create = (address: string) =>
+    server.auth.admin.createUser({ email: address, password: withPassword, email_confirm: true });
   let digits = "";
   let loginId = "";
   let user: { id: string } | null = null;
@@ -96,11 +99,11 @@ export async function makePerson(role: "student" | "teacher" | "parent" | "admin
     madeInSlot.set(slot, n + 1);
     digits = String(start + n);
     loginId = `+447700900${digits}`;
-    const { data, error } = await server.auth.admin.createUser({
-      email: loginAddress(loginId),
-      password: withPassword,
-      email_confirm: true,
-    });
+    let { data, error } = await create(loginAddress(loginId));
+    // Two workers asking for the same number at the same moment: Auth answers the loser with a 500
+    // ("Database error creating new user"), not email_exists. Ask once more: a number that is now taken
+    // says so. A real server fault fails again and is thrown.
+    if (isAuthRetryableFetchError(error)) ({ data, error } = await create(loginAddress(loginId)));
     if (error?.code === "email_exists") continue;
     if (error) throw error;
     user = data.user;
