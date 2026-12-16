@@ -822,7 +822,9 @@ Screen 8 of 9. A message with a phone number, email, link or phrase like "WhatsA
 | flags.hide.correct_hint | To correct a message, hide it, then post the right version yourself. |
 | flags.hide.attachment_note | If the message has a photo or PDF, the file is hidden too. |
 
-### 9.4 Hidden messages and restoring
+### 9.4 Hidden messages
+
+Hiding can't be undone (C13, matrix MO-07): there is no restore. To correct a message, the admin hides it and posts the right version (`flags.hide.correct_hint`).
 
 | Id | Text |
 |---|---|
@@ -831,12 +833,7 @@ Screen 8 of 9. A message with a phone number, email, link or phrase like "WhatsA
 | flags.hidden.reason | Reason: {reason} |
 | flags.hidden.original_title | Original message |
 | flags.hidden.original_note | Only admins can see this. Members see "Removed by admin". |
-| flags.hidden.unhide | Show to members again |
-| flags.hidden.unhide_title | Show this message again? |
-| flags.hidden.unhide_body | Members will see the original words again. This is saved in the audit log. |
-| flags.hidden.unhide_confirm | Show message |
-| flags.hidden.unhide_success | The message is visible again. |
-| flags.hidden.unhide_err | We could not show this message again. Try again. |
+| flags.hidden.permanent | Hiding cannot be undone. To correct a message, post the right version in the group. |
 
 ## 10. Admin group history and export (`history`)
 
