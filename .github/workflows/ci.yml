@@ -12,10 +12,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Three jobs, so a failure says where it is. The database and browser jobs each start their own
+# local Supabase, so the API tests' people can never collide with the browser tests' people.
+# Both wait for the quick checks, so a type or lint error doesn't spend minutes on two Supabase starts.
 jobs:
-  check:
+  static:
+    name: Types, lint and unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -27,6 +31,20 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+
+  database:
+    name: Database and API tests
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - uses: supabase/setup-cli@v1
         with:
           version: 2.116.0
@@ -35,13 +53,48 @@ jobs:
       - run: pnpm db:lint
       - run: pnpm db:test
       - run: pnpm test:api
-      - run: pnpm db:reset
+
+  e2e:
+    name: Browser tests (Playwright)
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      # Playwright's docs say a cache saves little, but it does skip the browser download.
+      # The system libraries can't be cached, so they are installed either way.
+      - uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.116.0
+      # A new Supabase on a new runner: migrations and seed only, nothing left from other tests,
+      # and the sign-in lockout counts start at zero.
+      - run: supabase start -x edge-runtime,logflare,vector,studio,imgproxy,postgres-meta,supavisor
+      - run: pnpm env:local
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            test-results/
           retention-days: 7

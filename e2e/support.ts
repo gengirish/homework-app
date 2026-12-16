@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 process.loadEnvFile(".env.local");
@@ -64,23 +64,44 @@ export const seeded = {
 /** The internal Auth address for a login ID, for tests that go to Auth directly. */
 export const loginAddress = (loginId: string) => `${loginId.slice(1)}@${loginDomain}`;
 
+/**
+ * Test people get numbers from the 800 left free in the reserved range (+44 7700 900200 to 900999).
+ * Each spec file owns 100 of them: half for each project, and within that half, 25 for the first try
+ * and 25 for the retry. So files, projects and retries running at once never pick the same number.
+ * A new spec file that makes people needs a block here (at most 8).
+ */
+const specBlocks: Record<string, number> = { "auth.spec.ts": 0, "pwa.spec.ts": 1, "smoke.spec.ts": 2 };
+const projectOffsets: Record<string, number> = { phone: 0, desktop: 50 };
+const madeInSlot = new Map<string, number>();
+
 /** Makes a new person, so that tests never change the seeded ones or each other's. */
 export async function makePerson(role: "student" | "teacher" | "parent" | "admin", withPassword = password): Promise<MadePerson> {
   const name = `Asha ${role} ${crypto.randomUUID().slice(0, 6)}`;
-  // Only 800 numbers are free for tests (+44 7700 900200 to 900999), and people from earlier runs stay
-  // until the next db reset, so a random pick can be taken already: pick again.
+  const info = test.info();
+  const file = info.file.split(/[\\/]/).pop() ?? "";
+  const block = specBlocks[file];
+  const offset = projectOffsets[info.project.name];
+  if (block === undefined) throw new Error(`Give ${file} a block of login numbers in e2e/support.ts`);
+  if (offset === undefined) throw new Error(`Give the ${info.project.name} project an offset in e2e/support.ts`);
+  const slot = `${file}:${info.project.name}:${Math.min(info.retry, 1)}`;
+  const start = 200 + block * 100 + offset + Math.min(info.retry, 1) * 25;
+  // A number in this file's own slot can still be taken: by people from a run before the last db reset,
+  // or by tests before a failure, since the worker that takes over after a failure starts counting again.
+  // Then step on to the next number in the slot.
   let digits = "";
   let loginId = "";
   let user: { id: string } | null = null;
-  for (let tries = 0; !user; tries++) {
-    digits = String(200 + Math.floor(Math.random() * 800));
+  for (let n = madeInSlot.get(slot) ?? 0; !user; n++) {
+    if (n >= 25) throw new Error(`${slot} has used all 25 of its login numbers. Run pnpm db:reset.`);
+    madeInSlot.set(slot, n + 1);
+    digits = String(start + n);
     loginId = `+447700900${digits}`;
     const { data, error } = await server.auth.admin.createUser({
       email: loginAddress(loginId),
       password: withPassword,
       email_confirm: true,
     });
-    if (error && error.code === "email_exists" && tries < 50) continue;
+    if (error?.code === "email_exists") continue;
     if (error) throw error;
     user = data.user;
   }
