@@ -1,0 +1,117 @@
+-- The contact flag catches more ways of writing a number (B.9 finding 4, design.md section 11, task C.1).
+--
+-- 1. Digits of every Indian script and both Arabic ones count as digits: Devanagari, Bengali, Gurmukhi,
+--    Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam, Arabic-Indic and Eastern Arabic-Indic. NFKC already
+--    turns full-width, circled, superscript and mathematical digits into 0-9.
+-- 2. Arabic number words join the English and Hindi ones.
+-- 3. A number written partly in digits and partly in words, such as "98 seven six 5 4 three 2 one 0", is
+--    caught when the run holds 9 or more digits. Only mixed runs count here: plain digit runs are the phone
+--    check's, and plain word runs the number_words check's, so "questions 1, 2, 3, 4, 5, 6, 7, 8, 9" stays
+--    unflagged as before. "double" and "triple" count the next digit two or three times.
+--
+-- It still never blocks a message (M10).
+
+create or replace function private.contact_reasons(p_body text) returns text[]
+language plpgsql immutable set search_path = '' as $$
+declare
+  -- NFKC turns full-width digits into plain ones. Zero-width characters could split a number.
+  -- The digits of the scripts listed above become 0-9.
+  v_text text := translate(
+    regexp_replace(normalize(p_body, nfkc), '[\u200B-\u200D\u2060\uFEFF]', '', 'g'),
+    '०१२३४५६७८९٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹০১২৩৪৫৬৭৮৯੦੧੨੩੪੫੬੭੮੯૦૧૨૩૪૫૬૭૮૯୦୧୨୩୪୫୬୭୮୯௦௧௨௩௪௫௬௭௮௯౦౧౨౩౪౫౬౭౮౯೦೧೨೩೪೫೬೭೮೯൦൧൨൩൪൫൬൭൮൯',
+    '01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789'
+  );
+  v_lower text := lower(v_text);
+  v_no_dates text;
+  v_no_emails text;
+  v_reasons text[] := array[]::text[];
+  v_word text;
+  v_run integer := 0;
+  v_digits integer := 0;
+  v_times integer := 1;
+  v_has_word boolean := false;
+  v_has_digit boolean := false;
+  v_mixed boolean := false;
+  c_words constant text[] := array[
+    'zero', 'oh', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+    'double', 'triple',
+    'shunya', 'shoonya', 'sifar', 'ek', 'do', 'teen', 'tin', 'char', 'chaar', 'paanch', 'panch',
+    'chhe', 'chhah', 'chah', 'che', 'chey', 'saat', 'sat', 'aath', 'ath', 'nau', 'no', 'das',
+    'शून्य', 'एक', 'दो', 'तीन', 'चार', 'पांच', 'पाँच', 'पाच', 'छह', 'छः', 'छ', 'छे', 'सात', 'आठ', 'नौ', 'दस',
+    'صفر', 'واحد', 'اثنان', 'اثنين', 'ثلاثة', 'أربعة', 'اربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة'
+  ];
+begin
+  -- A date next to another number would otherwise reach nine digits.
+  v_no_dates := regexp_replace(
+    v_text, '\m(0?[1-9]|[12][0-9]|3[01])[-./](0?[1-9]|1[0-2])[-./]([0-9]{4}|[0-9]{2})\M', ' x ', 'g'
+  );
+  -- 9 rather than 10, so UAE landlines are caught.
+  if v_no_dates ~ '([0-9][\s.()\[\]+\u2010-\u2015-]*){9}' then
+    v_reasons := v_reasons || 'phone'::text;
+  end if;
+
+  if v_lower ~ '[^\s@]+\s*@\s*[a-z0-9-]+(\s*\.\s*|\s+dot\s+)[a-z]{2,}'
+    or v_lower ~ '[a-z0-9._+-]+\s*[(\[]?\s*\mat\M\s*[)\]]?\s*[a-z0-9-]+\s*[(\[]?\s*\mdot\M\s*[)\]]?\s*(com|in|org|net|co|edu|ae|uk)\M'
+  then
+    v_reasons := v_reasons || 'email'::text;
+  end if;
+
+  v_no_emails := regexp_replace(v_text, '[^\s@]+@[^\s@]+', ' ', 'g');
+  if v_no_emails ~* '(https?://|\mwww\.|\mwa\.me\M|\mt\.me\M)'
+    or v_no_emails ~* '[a-z0-9]\.(com|org|net|edu|gov|info|xyz|app|link|live|online|site|shop|io)\M'
+    -- Also ordinary words, so only in lower case and not at the start of a new sentence.
+    or v_no_emails ~ '[a-z0-9]\.(in|co|me|ly|gl|ae|uk)\M'
+  then
+    v_reasons := v_reasons || 'link'::text;
+  end if;
+
+  foreach v_word in array regexp_split_to_array(normalize(v_lower, nfc), '[\s,.;:/|()_।-]+') loop
+    if v_word = any (c_words) then
+      v_run := v_run + 1;
+      exit when v_run >= 6;
+    elsif v_word <> '' then
+      v_run := 0;
+    end if;
+  end loop;
+  if v_run >= 6 then
+    v_reasons := v_reasons || 'number_words'::text;
+  end if;
+
+  -- Digits and number words mixed in one run (dates already taken out).
+  foreach v_word in array regexp_split_to_array(normalize(lower(v_no_dates), nfc), '[\s,،.;:/|()_।+\[\]\u2010-\u2015-]+') loop
+    if v_word = '' then
+      continue;
+    elsif v_word in ('double', 'triple') then
+      v_times := case v_word when 'double' then 2 else 3 end;
+      v_has_word := true;
+      continue;
+    elsif v_word ~ '^[0-9]+$' then
+      v_digits := v_digits + char_length(v_word) * v_times;
+      v_has_digit := true;
+    elsif v_word = any (c_words) then
+      v_digits := v_digits + v_times;
+      v_has_word := true;
+    else
+      v_digits := 0;
+      v_has_word := false;
+      v_has_digit := false;
+    end if;
+    v_times := 1;
+    if v_digits >= 9 and v_has_word and v_has_digit then
+      v_mixed := true;
+      exit;
+    end if;
+  end loop;
+  if v_mixed and not 'phone' = any (v_reasons) then
+    v_reasons := v_reasons || 'phone'::text;
+  end if;
+
+  if regexp_replace(v_lower, '\s+', ' ', 'g') ~ ('\m(whatsapp me|whatsapp number|call me|text me|message me on'
+      || '|msg me|dm me|my number|my contact|add me on|find me on|telegram|signal me|instagram|insta id'
+      || '|snapchat|mera number|mujhe call|call karo)\M') then
+    v_reasons := v_reasons || 'phrase'::text;
+  end if;
+
+  return v_reasons;
+end;
+$$;

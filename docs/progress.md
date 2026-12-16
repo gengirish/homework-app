@@ -8,7 +8,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 |---|---|---|---|
 | A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
 | B. Foundation | B | In progress: B.1–B.9 done; Gate B waits for two owner decisions (see B.9) | 15 Dec 2026 |
-| C. Messaging | C | Not started | – |
+| C. Messaging | C | In progress: C.1 built (16 Dec, ahead of the 26 Dec start, on the owner's instruction while Gate B waits for its two decisions) | 16 Dec 2026 |
 | D. Pilot and launch | D | Not started | – |
 
 ## Phase A
@@ -61,6 +61,20 @@ Specs and matrix use one set of function names (design.md section 20), checked b
 **Follow-ups noted at the merges:** texts the builders wrote inline need copy keys (people, groups and profile screens); `archive` and `search` icons; the admin "Open" chat link and the flag badge on the groups list wait for phase C; the generated types show `login_suffix` and `email` as never null; Realtime drops the first broadcast after a database restart, so the chat screen must refetch on reconnect (C.2).
 
 **Push spike, 15 Dec 2026** (PR #4, tested by the owner on a real Android phone in Chrome and a real iPhone as a home-screen app on iOS 16.4+, against the production spike page): a notification sent while the phone was locked arrived on the lock screen of both; both showed the number on the app icon (`setAppBadge`, from the page and from the service worker on push). This lowers the risk for C.3 and covers half of Gate C's phone condition; Gate C still needs the real C.3 build to pass the same test. PR #4 lists the gotchas and the code to reuse. **Before the pilot:** the spike is removed from `replan-messaging` (B.9); set `VAPID_*` as project environment variables (C.3/D.1); today production serves the public spike routes and the VAPID keys are on that one deployment only.
+
+## Phase C
+
+| Task | Result |
+|---|---|
+| Before C.1 | PR #15: pgTAP helpers defer constraints again after each step (the `has_contacts` trigger fired early in later steps), two pgTAP tests for the rule, and a `contacts_required` message for admins. PR #16: the e2e helper picks another login number when one is taken (one run in five failed on it). Full check on main after both: 248 unit, 57 API (1 to-do), db lint, 929 pgTAP, build, 34 browser tests |
+| C.1 Contracts, push sender, job, flag | Contracts `push.ts` (subscription form, claimed push, payload, error codes) and chat rows in `messages.ts` (`myGroupRow`, `chatMessageRow`, `groupPersonRow`, `markReadForm`). Push sender `src/features/push/server/sender.ts` (`web-push` 4: TTL 24 h, urgency high, a Topic per group, 20 recipients at a time, 10 s per device, errors as codes) and `announce(messageId)` for the send actions, which runs it in `after()`. Job `GET /api/jobs/push`: `Authorization: Bearer $CRON_SECRET` compared in constant time, 404 for anyone else; sends for up to 50 s; on the hour runs `sweep()` and deletes leftover uploads (`src/features/files/sweep.ts`, `unlinked_files`). Migration `20261216201300_contact_flag_wider`: digits of eight more Indian scripts, Arabic number words, numbers mixing digits and words (B.9 finding 4). `220_contact_flag.test.sql`: 30 must-flag and 14 must-not-flag examples; the new cases were checked to fail on the old function. The outbox trigger, `claim_push` and `record_push_result` were already built in B.2 and tested in 100 and 190 |
+
+**C.1 notes**
+
+- *Retry pacing:* `record_push_result` releases a retried row at once (matrix G-fn-35), so the scheduled loop would claim it straight back and spend its five attempts in seconds. The sender stops a scheduled run after any pass with a retry instead, so a failing device is tried once a minute. The database is unchanged.
+- *Environment:* `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (as PLAN section 4 and design.md 9.1 say; the spike used `VAPID_PUBLIC_KEY`), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`. Without the VAPID keys the sender logs once and leaves rows queued.
+- *Ownership for the builders:* C.3 owns `features/push` except `features/push/server/` (lead). C.2's send actions call `announce()` with the new message id.
+- **Waiting for the owner:** (1) apply `20261216201300` to hosted (`supabase db push`); (2) which runs the one-minute job: a Vercel schedule if the plan allows a minute, or Supabase `pg_cron` with `pg_net` calling the route with the secret (free; MC38). Nothing is scheduled yet, so pushes go out only straight after a message until then.
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
