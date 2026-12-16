@@ -506,6 +506,8 @@ The server-only (SV) cell for a function people call is always "not used": with 
 | G-fn-26 | `link_parent(parent, student)` | yes | yes | no | no | no | no | no | no | no | no | not used |
 | G-fn-27 | `unlink_parent(parent, student)` | yes | yes | no | no | no | no | no | no | no | no | not used |
 | G-fn-28 | `push_health(days)` | yes | yes | no | no | no | no | no | no | no | no | not used |
+| G-fn-47 | `admin_group_history(group, from, to, sender, type, before_at, before_id, limit)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
+| G-fn-48 | `admin_group_events(group, before_at, before_key, limit)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
 
 What each one does, what it returns, and the errors an allowed caller can get besides `not_found` (`design.md` section 7):
 
@@ -538,6 +540,8 @@ What each one does, what it returns, and the errors an allowed caller can get be
 | G-fn-26 `link_parent` | Inserts the link; an existing link: no change. Writes `parent.linked` | `not_allowed` (wrong roles) |
 | G-fn-27 `unlink_parent` | Deletes the link; memberships untouched. Writes `parent.unlinked` | none |
 | G-fn-28 `push_health` | Per day: pushes sent, failed and skipped; and people with no subscription, by display name and role (MC41). No content, endpoint, phone or email | none |
+| G-fn-47 `admin_group_history` | Added for C.4 (16 Dec 2026). Up to 50 messages (at most 100), newest first, paged by (`created_at`, id); filters: time range (from inclusive, to exclusive), sender, type (`text`, `photo`, `pdf`, `hidden` with erased, `flagged`). Per message: id, time, sender id, display name and label (`label_for`), whether the sender is a current member, type, body (the original for a hidden message; none once erased), attachment type and size, the system file name, status (`shown`, `hidden`, `erased`), hidden time, hiding admin's display name, reason, flag reasons and outcome. No audit entry: reading isn't exporting. Never a phone, email, login ID, file path or link; files open through the files module (G-files-03) | `invalid_value` (unknown type, half a cursor, from not before to) |
+| G-fn-48 `admin_group_events` | Added for C.4. "Changes to this group", newest first, paged by (time, key): members added and removed (with the admin's and the person's display names), the group archived (with the reason) and restored, from `audit_log`; messages hidden (admin, reason), from `messages`. No audit entry; no contact detail | `invalid_value` (half a cursor) |
 
 ### Server-only functions
 

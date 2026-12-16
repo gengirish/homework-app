@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // For forbidden(), which shows the no-permission page with status 403.
   experimental: { authInterrupts: true },
+  // PDFKit reads its font data from its own folder at run time, so it must not be bundled (C.4 export).
+  serverExternalPackages: ["pdfkit"],
   // The browser must always see a new service worker or offline page straight away.
   headers: async () =>
     ["/sw.js", "/icons/offline.html"].map((source) => ({

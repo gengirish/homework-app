@@ -581,6 +581,54 @@ export type Database = {
           person_id: string
         }[]
       }
+      admin_group_events: {
+        Args: {
+          p_before_at?: string
+          p_before_key?: string
+          p_group_id: string
+          p_limit?: number
+        }
+        Returns: {
+          action: string
+          actor_name: string
+          at: string
+          event_key: string
+          message_id: string
+          person_name: string
+          reason: string
+        }[]
+      }
+      admin_group_history: {
+        Args: {
+          p_before_at?: string
+          p_before_id?: string
+          p_from?: string
+          p_group_id: string
+          p_limit?: number
+          p_sender?: string
+          p_to?: string
+          p_type?: string
+        }
+        Returns: {
+          attachment_mime: string
+          attachment_size: number
+          body: string
+          created_at: string
+          file_name: string
+          flag_outcome: string
+          flag_reasons: string[]
+          hidden_at: string
+          hidden_by_name: string
+          hidden_reason: string
+          kind: string
+          message_id: string
+          sender_id: string
+          sender_is_member: boolean
+          sender_label: string
+          sender_name: string
+          status: string
+        }[]
+      }
       admin_people: {
         Args: never
         Returns: {
