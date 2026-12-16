@@ -3,7 +3,7 @@
 -- "This group" is G (Tap Physics); H is Tap Chemistry, A is the archived Tap Biology (helpers.sqlinc has the whole list).
 begin;
 \ir helpers.sqlinc
-select plan(45);
+select plan(47);
 
 -- ===== G-profiles-01 select ======================================================================
 select t.xs('G-profiles-01/AD+LD: select of the granted columns, every fixture row: admins see all, nobody else any', t.codes('AD') || t.codes('LD'), $tap$select id, role, full_name, display_name from public.profiles where id::text like '7a700000%'$tap$, '31');
@@ -52,6 +52,8 @@ select t.xs('G-profiles-06/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: updating role directly
 select t.xs('G-profiles-06/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: updating created_at directly is refused (no column grant)', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$update public.profiles set created_at = now() where id = t.id('sG')$tap$, 'E:42501');
 select t.seq('G-profiles-06/SV: is_lead true on a person who isn''t an admin gives 23514', 'E:23514', $tap$setup$tap$, $tap$select t.mkauth('newbie', '447700900700')$tap$, $tap$su$tap$, $tap$insert into public.profiles (id, role, full_name, display_name, is_lead) values (t.id('newbie'), 'student', 'Tap Newbie', 'Newbie', true)$tap$);
 select t.xsl('G-profiles-06/SV: the role never changes, not even for the table owner (trigger guard)', array['su'], $tap$update public.profiles set role = 'teacher' where id = t.id('sG')$tap$, 'E:P0001:%');
+select t.seq('G-profiles-06/SV: a profile with no contacts row is refused at commit (has_contacts)', 'E:P0001:contacts_required', $tap$setup$tap$, $tap$select t.mkauth('nocontact', '447700900701')$tap$, $tap$su$tap$, $tap$insert into public.profiles (id, role, full_name, display_name) values (t.id('nocontact'), 'student', 'Tap Nocontact', 'Nocontact')$tap$);
+select t.seq('G-profiles-06/LD: switching back on a deactivated profile with no contacts row is refused (has_contacts)', 'E:P0001:contacts_required', $tap$setup$tap$, $tap$select t.mkauth('oldhw', '447700900702'); insert into public.profiles (id, role, full_name, display_name, status) values (t.id('oldhw'), 'student', 'Tap Oldhw', 'Oldhw', 'deactivated')$tap$, $tap$lead$tap$, $tap$select public.set_user_status(t.id('oldhw'), 'active', 'back')$tap$);
 
 -- ===== G-profiles-04 delete ======================================================================
 select t.xs('G-profiles-04/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: a delete is refused for everybody', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$delete from public.profiles where id = t.id('fs1')$tap$, 'E:42501');
