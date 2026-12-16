@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 
-import { StateBox } from "@/components/ui/feedback";
+import { GroupList } from "@/features/chat/components/group-list";
+import { listMyGroups } from "@/features/chat/queries";
 import { requireRole } from "@/lib/auth/session";
 import { t } from "@/lib/copy";
 
 export const metadata: Metadata = { title: t("groups.title") };
 
-// Placeholder until task C.2 builds the group list.
-export default async function ChatHomePage() {
-  await requireRole("teacher", "student", "parent");
-  return <StateBox icon="chat" heading="h1" title={t("groups.title")} text={t("common.loading_list")} />;
+export default async function ChatHomePage({ searchParams }: PageProps<"/chat">) {
+  const account = await requireRole("teacher", "student", "parent");
+  const query = await searchParams;
+  const groups = await listMyGroups();
+  return <GroupList initial={groups} myName={account.display_name} gone={query.gone === "1"} />;
 }
