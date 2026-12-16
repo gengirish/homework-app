@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "v1";
+const VERSION = "v2";
 const OFFLINE_CACHE = "hw-offline-" + VERSION;
 const STATIC_CACHE = "hw-static-" + VERSION;
 // Under /icons/ so the proxy lets it through without a session (see the matcher in src/proxy.ts).

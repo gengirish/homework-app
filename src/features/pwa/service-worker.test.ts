@@ -212,7 +212,7 @@ describe("allow-listed build files", () => {
   });
   it("keeps the static cache under its size limit, dropping the oldest first", async () => {
     for (let i = 0; i < 75; i++) await dispatch(w, request(`/_next/static/chunks/f${i}.js`));
-    const keys = [...w.caches.stores.get("hw-static-v1")!.keys()];
+    const keys = [...w.caches.stores.get("hw-static-v2")!.keys()];
     expect(keys).toHaveLength(60);
     expect(keys[0]).toBe(ORIGIN + "/_next/static/chunks/f15.js");
     expect(keys.at(-1)).toBe(ORIGIN + "/_next/static/chunks/f74.js");
@@ -225,7 +225,7 @@ describe("activate", () => {
     await (await old.caches.open("hw-static-v0")).put("https://x/_next/static/a.js", res("old"));
     await (await old.caches.open("some-page-cache")).put("https://x/student", res("private"));
     await installAndActivate(old);
-    expect(await old.caches.keys()).toEqual(["hw-offline-v1"]);
+    expect(await old.caches.keys()).toEqual(["hw-offline-v2"]);
     expect(old.self.clients.claim).toHaveBeenCalled();
   });
 });

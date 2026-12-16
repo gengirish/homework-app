@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 // Colours are the --accent and --bg tokens in src/app/components.css (a manifest cannot read CSS).
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Homework App",
-    short_name: "Homework",
-    description: "Homework, submissions and results for one school",
+    name: "Class Notes",
+    short_name: "Class Notes",
+    description: "Group messages for your classes",
     id: "/",
     start_url: "/",
     scope: "/",
