@@ -87,7 +87,8 @@ Specs and matrix use one set of function names (design.md section 20), checked b
   Left as they are: the job routes answer 405 to other methods (R11.15 "refuse" holds); `record_push_result` has no claim token, so a run stalled over 2 minutes could double-send (as before C.1).
 - *Environment:* `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (as PLAN section 4 and design.md 9.1 say; the spike used `VAPID_PUBLIC_KEY`), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`. Without the VAPID keys the sender logs once and leaves rows queued.
 - *Ownership for the builders:* C.3 owns `features/push` except `features/push/server/` (lead). C.2's send actions call `announce()` with the new message id.
-- **Waiting for the owner:** (1) apply `20261216201300` and `20261216201400` to hosted (`supabase db push`); (2) what runs the two jobs (every minute, hourly). A Vercel schedule needs a plan that allows a one-minute schedule. Supabase `pg_cron` with `pg_net` is free, but it keeps `CRON_SECRET` in the database (in Vault), which matrix G-config-13 forbids, so that needs the owner's waiver and a matrix change. Nothing is scheduled yet: until then pushes go out only straight after a message, and nothing is retried or swept.
+- **Applied to hosted, 16 Dec 2026** (owner's instruction): `20261216201300` and `20261216201400`, after a dry run that listed only those two. Afterwards the hosted linter found nothing, the local and hosted histories match, `claim_push` and `record_push_result` have the new bodies and are still `security definer` with an empty `search_path` and executable by `service_role` only, `contact_reasons` is executable by nobody else, and it flags `reach me 050/1234567` but not `299,792,458`.
+- **Waiting for the owner:** (1) what runs the two jobs (every minute, hourly). A Vercel schedule needs a plan that allows a one-minute schedule. Supabase `pg_cron` with `pg_net` is free, but it keeps `CRON_SECRET` in the database (in Vault), which matrix G-config-13 forbids, so that needs the owner's waiver and a matrix change. Nothing is scheduled yet: until then pushes go out only straight after a message, and nothing is retried or swept.
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
@@ -194,7 +195,7 @@ Everything below this line is the record of the homework app, kept because most 
 | What | Where |
 |---|---|
 | Code | Private GitHub repo `gengirish/homework-app`. Pull request 1 (`phase-1`) merged; pull request 2 (`phase-2`) open |
-| App | https://homework-app-nine-ebon.vercel.app, Vercel project `homework-app`, Mumbai. The owner chose Production for Phase 1 and Phase 2. Deployed by hand with `vercel deploy --prod`; pushes don't deploy. The `vercel schedules` command needs a newer CLI than this machine's 50.9.6: use `npx vercel@latest schedules ...` |
+| App | https://homework-app-nine-ebon.vercel.app, and since 16 Dec 2026 also https://classnotes-app.vercel.app (owner-approved second address, added by the rename session; both open `/login`), Vercel project `homework-app`, Mumbai. The owner chose Production for Phase 1 and Phase 2. Deployed by hand with `vercel deploy --prod`; pushes don't deploy. The `vercel schedules` command needs a newer CLI than this machine's 50.9.6: use `npx vercel@latest schedules ...` |
 | Database | Supabase `homework-app-preview`, free plan, Mumbai. Invented people only. `seed.sql` was not run there |
 | Test accounts | Random passwords in `.env.hosted-accounts.local` in the main checkout (git ignores it) |
 
