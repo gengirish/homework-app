@@ -8,13 +8,14 @@ export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // In CI: notes on the pull request at each failing line, progress in the log, and a report to download.
+  reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
   // Signing in hashes a password, which is slow when this machine is short of memory.
   timeout: 90_000,
   // Four workers at once left pages stuck loading on this shared machine (B.9 full check); two pass.
   workers: process.env.CI ? undefined : 2,
   expect: { timeout: 15_000 },
-  use: { baseURL, timezoneId: "Asia/Kolkata", locale: "en-IN", trace: "on-first-retry" },
+  use: { baseURL, timezoneId: "Asia/Kolkata", locale: "en-IN", trace: "on-first-retry", screenshot: "only-on-failure" },
   projects: [
     { name: "phone", use: { ...devices["Pixel 5"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

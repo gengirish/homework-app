@@ -14,6 +14,8 @@ writeFileSync(
     `NEXT_PUBLIC_SUPABASE_URL=${value("API_URL")}`,
     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${value("PUBLISHABLE_KEY")}`,
     `SUPABASE_SECRET_KEY=${value("SECRET_KEY")}`,
+    // The server can't sign anyone in without it (src/lib/server-env.ts). Invented domain, as in .env.example.
+    "LOGIN_EMAIL_DOMAIN=login.example.com",
     "APP_URL=http://localhost:3000",
     "",
   ].join("\n"),
