@@ -226,8 +226,7 @@ const changeKeys: Record<string, MessageKey> = {
   "group.archived": "history.change_log_archived",
   "group.restored": "history.change_log_restored",
   "message.hidden": "history.change_log_hidden",
-  // TODO(lead): placeholder. Switch to the new copy key history.change_log_erased at merge.
-  "content.erased": "history.change_log_hidden",
+  "content.erased": "history.change_log_erased",
 };
 
 async function ChangesTab({ groupId, filters }: { groupId: string; filters: HistoryFilters }) {

@@ -23,7 +23,7 @@ const flagKeys: Record<string, MessageKey> = {
   link: "flags.row.reason_link",
   phrase: "flags.row.reason_phrase",
   // The copy has no text of its own for number words yet (reported to the lead): the general one fits.
-  number_words: "flags.row.reason_other",
+  number_words: "flags.row.reason_number_words",
 };
 
 /** The words for one flag code. An unknown code reads as the general text, never as the raw code. */

@@ -739,6 +739,7 @@ Screen 7 of 9. Create a group, choose members, archive, restore. A student in fo
 |---|---|
 | agroups.archive.button | Archive group |
 | agroups.archive.title | Archive {group}? |
+| agroups.detail.history | History |
 | agroups.archive.body | The group becomes read only and disappears from everyone's list. Admins can still read and export it. Nothing is deleted. You can restore it at any time. |
 | agroups.archive.confirm | Archive {group} |
 | agroups.archive.success | {group} is archived. |
@@ -771,6 +772,7 @@ Screen 8 of 9. A message with a phone number, email, link or phrase like "WhatsA
 | flags.row.reason_email | Looks like an email address |
 | flags.row.reason_link | Contains a link |
 | flags.row.reason_phrase | Asks to move the chat elsewhere |
+| flags.row.reason_number_words | Spells out a number in words |
 | flags.row.reason_other | Flagged for review |
 | flags.row.from | {sender} in {group} |
 | flags.row.time | {time} |

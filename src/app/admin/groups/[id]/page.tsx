@@ -32,9 +32,15 @@ export default async function GroupPage({ params, searchParams }: PageProps<"/ad
         back={{ href: "/admin/groups", label: t("agroups.title") }}
         actions={
           group.archived ? (
-            <ButtonLink href={`/admin/groups/${group.id}/restore`}>{t("agroups.restore.button")}</ButtonLink>
+            <>
+              <ButtonLink variant="secondary" href={`/admin/groups/${group.id}/history`}>{t("agroups.detail.history")}</ButtonLink>
+              <ButtonLink variant="secondary" href={`/admin/groups/${group.id}/export`}>{t("history.export.button")}</ButtonLink>
+              <ButtonLink href={`/admin/groups/${group.id}/restore`}>{t("agroups.restore.button")}</ButtonLink>
+            </>
           ) : (
             <>
+              <ButtonLink variant="secondary" href={`/admin/groups/${group.id}/history`}>{t("agroups.detail.history")}</ButtonLink>
+              <ButtonLink variant="secondary" href={`/admin/groups/${group.id}/export`}>{t("history.export.button")}</ButtonLink>
               <ButtonLink href={`/admin/groups/${group.id}/add`}>
                 <Icon name="plus" />
                 <span>{t("agroups.members.add")}</span>

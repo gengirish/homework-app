@@ -17,6 +17,7 @@ const navItems: Record<Role, NavItem[]> = {
   admin: [
     { href: "/admin/people", label: t("people.title"), icon: "users" },
     { href: "/admin/groups", label: t("agroups.title"), icon: "chat" },
+    { href: "/admin/moderation", label: t("flags.title"), icon: "flag" },
     alerts,
   ],
   teacher: chat,
