@@ -12,7 +12,10 @@ const GROUP = "0b6f3c1e-1111-4222-8333-444455556666";
 const RECIPIENT = "1a2b3c4d-1111-4222-8333-444455556666";
 const SUB_A = "2a2b3c4d-1111-4222-8333-444455556666";
 const SUB_B = "3a2b3c4d-1111-4222-8333-444455556666";
-const vapid = { subject: "mailto:push@example.com", publicKey: "pub", privateKey: "priv" };
+const PUBLIC_KEY = `B${"A".repeat(86)}`; // 65 bytes, URL-safe base64
+const PRIVATE_KEY = "A".repeat(43); // 32 bytes
+const vapid = { subject: "mailto:push@example.com", publicKey: PUBLIC_KEY, privateKey: PRIVATE_KEY };
+const BAD_KEY = "The subscription p256dh value should be 65 bytes long.";
 
 const fail = (status: number) => new WebPushError("x", status, {}, "", "https://fcm.googleapis.com/x");
 const asSend = (fn: unknown) => fn as Send;
@@ -35,11 +38,26 @@ function row(over: Partial<ClaimedPush> = {}): ClaimedPush {
 const oneDevice = () => row({ subscriptions: [row().subscriptions[0]] });
 
 describe("vapidFromEnv", () => {
-  it("needs all three values", () => {
-    expect(vapidFromEnv({ NEXT_PUBLIC_VAPID_PUBLIC_KEY: "p", VAPID_PRIVATE_KEY: "s" })).toBeNull();
-    expect(
-      vapidFromEnv({ NEXT_PUBLIC_VAPID_PUBLIC_KEY: "p", VAPID_PRIVATE_KEY: "s", VAPID_SUBJECT: "mailto:a@example.com" }),
-    ).toEqual({ publicKey: "p", privateKey: "s", subject: "mailto:a@example.com" });
+  const env = { NEXT_PUBLIC_VAPID_PUBLIC_KEY: PUBLIC_KEY, VAPID_PRIVATE_KEY: PRIVATE_KEY, VAPID_SUBJECT: "mailto:a@example.com" };
+
+  it("takes three well-formed values", () => {
+    expect(vapidFromEnv(env)).toEqual({ publicKey: PUBLIC_KEY, privateKey: PRIVATE_KEY, subject: "mailto:a@example.com" });
+    expect(vapidFromEnv({ ...env, VAPID_SUBJECT: "https://example.com" })).not.toBeNull();
+  });
+
+  it("refuses missing or malformed values, saying which, without the values", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(vapidFromEnv({ ...env, VAPID_SUBJECT: undefined })).toBeNull();
+    expect(vapidFromEnv({ ...env, VAPID_SUBJECT: "admin@example.com" })).toBeNull();
+    expect(vapidFromEnv({ ...env, NEXT_PUBLIC_VAPID_PUBLIC_KEY: "short" })).toBeNull();
+    expect(vapidFromEnv({ ...env, VAPID_PRIVATE_KEY: `${PRIVATE_KEY}+` })).toBeNull();
+    expect(error.mock.calls.map((c) => c[0])).toEqual([
+      "push: VAPID keys are not set; nothing sent",
+      "push: VAPID keys or subject are malformed; nothing sent",
+      "push: VAPID keys or subject are malformed; nothing sent",
+      "push: VAPID keys or subject are malformed; nothing sent",
+    ]);
+    error.mockRestore();
   });
 });
 
@@ -60,7 +78,16 @@ describe("classify", () => {
     expect(classify(fail(503))).toEqual({ kind: "retry", code: "server_error" });
     expect(classify(fail(400))).toEqual({ kind: "failed", code: "bad_request" });
     expect(classify(fail(413))).toEqual({ kind: "failed", code: "bad_request" });
-    expect(classify(new Error("socket hang up"))).toEqual({ kind: "retry", code: "timeout" });
+  });
+
+  it("retries when there was no answer at all", () => {
+    expect(classify(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }))).toEqual({ kind: "retry", code: "timeout" });
+    expect(classify(new Error("Socket timeout"))).toEqual({ kind: "retry", code: "timeout" });
+    expect(classify(new Error("push timeout"))).toEqual({ kind: "retry", code: "timeout" });
+  });
+
+  it("deletes a subscription whose own keys web-push refuses before sending (C.1 review)", () => {
+    expect(classify(new Error(BAD_KEY))).toEqual({ kind: "dead", code: "bad_request" });
   });
 });
 
@@ -124,6 +151,18 @@ describe("sendToDevices", () => {
     });
   });
 
+  it("deletes a device with unusable keys, even when web-push throws at once", async () => {
+    const send = vi.fn(() => {
+      throw new Error(BAD_KEY);
+    });
+    expect(await sendToDevices(oneDevice(), vapid, asSend(send))).toEqual({
+      outcome: "failed",
+      error: "bad_request",
+      dead: [SUB_A],
+      sent: [],
+    });
+  });
+
   it("gives up on a device after 10 seconds and retries later", async () => {
     vi.useFakeTimers();
     try {
@@ -154,49 +193,53 @@ function fakeDb(batches: ClaimedPush[][]) {
 describe("deliver", () => {
   it("sends nothing and leaves rows queued without VAPID keys", async () => {
     const { db, claims } = fakeDb([[row()]]);
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await deliver(db, { vapid: null })).toEqual({ claimed: 0, sent: 0, retry: 0, failed: 0 });
     expect(claims).toHaveLength(0);
-    error.mockRestore();
   });
 
-  it("with a message id: claims once for that message and records each result", async () => {
+  it("with a message id: claims that message's pushes 20 at a time until none are left", async () => {
     const send = vi.fn().mockResolvedValue({});
     const { db, recorded, claims } = fakeDb([[row(), row({ outbox_id: 2 })], [row({ outbox_id: 3 })]]);
     expect(await deliver(db, { messageId: GROUP, vapid, send: asSend(send) })).toEqual({
-      claimed: 2,
-      sent: 2,
+      claimed: 3,
+      sent: 3,
       retry: 0,
       failed: 0,
     });
-    expect(claims).toEqual([{ p_message_id: GROUP, p_limit: 200 }]);
+    expect(claims).toEqual([
+      { p_message_id: GROUP, p_limit: 20 },
+      { p_message_id: GROUP, p_limit: 20 },
+      { p_message_id: GROUP, p_limit: 20 },
+    ]);
     const sentBoth = { p_outcome: "sent", p_error: null, p_dead_subscription_ids: [], p_sent_subscription_ids: [SUB_A, SUB_B] };
     expect(recorded).toEqual([
       { p_outbox_id: 1, ...sentBoth },
       { p_outbox_id: 2, ...sentBoth },
+      { p_outbox_id: 3, ...sentBoth },
     ]);
   });
 
-  it("on the schedule: claims again until nothing is left", async () => {
+  it("on the schedule: claims older pushes until nothing is left", async () => {
     const send = vi.fn().mockResolvedValue({});
     const { db, claims } = fakeDb([[row()], [row({ outbox_id: 2 })]]);
     expect(await deliver(db, { vapid, send: asSend(send) })).toEqual({ claimed: 2, sent: 2, retry: 0, failed: 0 });
     expect(claims).toHaveLength(3);
-    expect(claims[0]).toEqual({ p_message_id: undefined, p_limit: 200 });
+    expect(claims[0]).toEqual({ p_message_id: undefined, p_limit: 20 });
   });
 
-  it("on the schedule: stops after a pass with a retry, so a failing device is tried once a minute", async () => {
-    const send = vi.fn().mockRejectedValue(fail(503));
-    const { db, claims } = fakeDb([[row()], [row()], [row()]]);
-    expect(await deliver(db, { vapid, send: asSend(send) })).toEqual({ claimed: 1, sent: 0, retry: 1, failed: 0 });
-    expect(claims).toHaveLength(1);
+  it("keeps going after a retry: the database holds a retried row for a minute", async () => {
+    const send = vi.fn().mockRejectedValueOnce(fail(503)).mockRejectedValueOnce(fail(503)).mockResolvedValue({});
+    const { db, recorded, claims } = fakeDb([[row()], [row({ outbox_id: 2 })]]);
+    expect(await deliver(db, { vapid, send: asSend(send) })).toEqual({ claimed: 2, sent: 1, retry: 1, failed: 0 });
+    expect(claims).toHaveLength(3);
+    expect(recorded[0]).toMatchObject({ p_outbox_id: 1, p_outcome: "retry", p_error: "server_error" });
   });
 
-  it("on the schedule: stops when its time is up", async () => {
+  it("starts no pass once its time is up", async () => {
     const send = vi.fn().mockResolvedValue({});
     let clock = 0;
     const { db, claims } = fakeDb([[row()], [row()], [row()]]);
-    await deliver(db, { vapid, send: asSend(send), until: 50, now: () => (clock += 60) });
+    await deliver(db, { vapid, send: asSend(send), until: 100, now: () => (clock += 60) });
     expect(claims).toHaveLength(1);
   });
 
@@ -209,8 +252,8 @@ describe("deliver", () => {
       await new Promise((resolve) => setTimeout(resolve, 1));
       open -= 1;
     });
-    const many = Array.from({ length: 45 }, (_, i) => ({ ...oneDevice(), outbox_id: i + 1 }));
-    const { db } = fakeDb([many]);
+    const batch = (from: number, size = 20) => Array.from({ length: size }, (_, i) => ({ ...oneDevice(), outbox_id: from + i }));
+    const { db } = fakeDb([batch(1), batch(21), batch(41, 5)]);
     expect((await deliver(db, { messageId: GROUP, vapid, send: asSend(send) })).sent).toBe(45);
     expect(most).toBe(20);
   });

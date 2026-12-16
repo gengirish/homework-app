@@ -7,7 +7,13 @@
 -- 3. A number written partly in digits and partly in words, such as "98 seven six 5 4 three 2 one 0", is
 --    caught when the run holds 9 or more digits. Only mixed runs count here: plain digit runs are the phone
 --    check's, and plain word runs the number_words check's, so "questions 1, 2, 3, 4, 5, 6, 7, 8, 9" stays
---    unflagged as before. "double" and "triple" count the next digit two or three times.
+--    unflagged as before. "double" and "triple" repeat the next digit. "do", "no", "sat", "tin", "che" and
+--    "ath" don't count here: they are ordinary English words ("Do 12, 13, 14", "Room no 204").
+-- 4. A slash, comma, underscore, colon or bar with no space around it may split a number: "050/1234567".
+--    With a space it doesn't, so "questions 1, 2, 3" stays unflagged.
+-- 5. "and", "then", "or", "aur" and "و" between digit groups of four or more join them: "98765 and 43210".
+-- 6. The letter O next to a digit is read as a zero: "O5O1234567".
+-- (4-6 from the independent review of C.1.)
 --
 -- It still never blocks a message (M10).
 
@@ -32,6 +38,8 @@ declare
   v_has_word boolean := false;
   v_has_digit boolean := false;
   v_mixed boolean := false;
+  v_prev integer := 0;
+  v_digit_text text;
   c_words constant text[] := array[
     'zero', 'oh', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
     'double', 'triple',
@@ -45,8 +53,12 @@ begin
   v_no_dates := regexp_replace(
     v_text, '\m(0?[1-9]|[12][0-9]|3[01])[-./](0?[1-9]|1[0-2])[-./]([0-9]{4}|[0-9]{2})\M', ' x ', 'g'
   );
-  -- 9 rather than 10, so UAE landlines are caught.
-  if v_no_dates ~ '([0-9][\s.()\[\]+\u2010-\u2015-]*){9}' then
+  -- The letter O beside a digit is a zero. Twice, because the second O of "5OO" only touches a digit after the first.
+  v_digit_text := regexp_replace(v_no_dates, '(?<=[0-9])[oO]|[oO](?=[0-9])', '0', 'g');
+  v_digit_text := regexp_replace(v_digit_text, '(?<=[0-9])[oO]|[oO](?=[0-9])', '0', 'g');
+  -- 9 rather than 10, so UAE landlines are caught. Between digits: spaces, dots, brackets, dashes and a plus,
+  -- or one of / , _ : | with no space.
+  if v_digit_text ~ '([0-9]([\s.()\[\]+\u2010-\u2015-]*|[/,_:|])){9}' then
     v_reasons := v_reasons || 'phone'::text;
   end if;
 
@@ -78,7 +90,7 @@ begin
   end if;
 
   -- Digits and number words mixed in one run (dates already taken out).
-  foreach v_word in array regexp_split_to_array(normalize(lower(v_no_dates), nfc), '[\s,،.;:/|()_।+\[\]\u2010-\u2015-]+') loop
+  foreach v_word in array regexp_split_to_array(normalize(lower(v_digit_text), nfc), '[\s,،.;:/|()_।+\[\]\u2010-\u2015-]+') loop
     if v_word = '' then
       continue;
     elsif v_word in ('double', 'triple') then
@@ -86,9 +98,16 @@ begin
       v_has_word := true;
       continue;
     elsif v_word ~ '^[0-9]+$' then
-      v_digits := v_digits + char_length(v_word) * v_times;
+      v_digits := v_digits + char_length(v_word) + v_times - 1;
       v_has_digit := true;
-    elsif v_word = any (c_words) then
+      v_times := 1;
+      v_prev := char_length(v_word);
+      continue when v_digits < 9;
+    elsif v_word in ('and', 'then', 'or', 'aur', 'و') and v_prev >= 4 then
+      v_has_word := true;
+      v_prev := 0;
+      continue;
+    elsif v_word = any (c_words) and v_word not in ('do', 'no', 'sat', 'tin', 'che', 'ath') then
       v_digits := v_digits + v_times;
       v_has_word := true;
     else
@@ -97,6 +116,7 @@ begin
       v_has_digit := false;
     end if;
     v_times := 1;
+    v_prev := 0;
     if v_digits >= 9 and v_has_word and v_has_digit then
       v_mixed := true;
       exit;

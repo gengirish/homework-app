@@ -27,16 +27,35 @@ export type Vapid = { subject: string; publicKey: string; privateKey: string };
 
 /** 24 hours: a phone that was off longer than that gets nothing old (MC35). */
 const TTL_SECONDS = 24 * 60 * 60;
-/** Recipients sent at the same time, and the limit on each device. */
+/**
+ * Recipients claimed and sent at a time, and the limit on each device. Small claims keep each pass to
+ * about 10 seconds, so the time limit holds and little time passes between claim_push's membership
+ * check and the send (R11.8).
+ */
 const BATCH = 20;
 const SEND_TIMEOUT_MS = 10_000;
+/** How long one run may keep starting passes: a pass takes at most 10 s, inside a 60 s function. */
+export const RUN_MS = 45_000;
 
-/** The VAPID details, or null when they aren't set (then nothing is sent and rows stay queued). */
+const decodedLength = (key: string) => (/^[A-Za-z0-9_-]+$/.test(key) ? Buffer.from(key, "base64url").length : 0);
+
+/**
+ * The VAPID details, or null when they are missing or malformed: then nothing is sent and rows stay
+ * queued, rather than every push failing on its own. The public key is 65 bytes, the private key 32, and
+ * the subject a mailto: or https: address.
+ */
 export function vapidFromEnv(env: Record<string, string | undefined> = process.env): Vapid | null {
-  const publicKey = env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = env.VAPID_PRIVATE_KEY;
-  const subject = env.VAPID_SUBJECT;
-  if (!publicKey || !privateKey || !subject) return null;
+  const publicKey = env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+  const privateKey = env.VAPID_PRIVATE_KEY ?? "";
+  const subject = env.VAPID_SUBJECT ?? "";
+  if (!publicKey || !privateKey || !subject) {
+    console.error("push: VAPID keys are not set; nothing sent");
+    return null;
+  }
+  if (decodedLength(publicKey) !== 65 || decodedLength(privateKey) !== 32 || !/^(mailto:\S+@\S+|https:\/\/\S+)$/.test(subject)) {
+    console.error("push: VAPID keys or subject are malformed; nothing sent");
+    return null;
+  }
   return { subject, publicKey, privateKey };
 }
 
@@ -48,15 +67,25 @@ export function topicFor(groupId: string): string {
   return createHash("sha256").update(groupId).digest("base64url").slice(0, 24);
 }
 
-/** What one device's answer means. 404 and 410 mean the subscription is dead and is deleted (R11.7). */
+/**
+ * What one device's answer means. 404 and 410: the subscription is dead and is deleted (R11.7). No
+ * answer (a timeout or a network error, which carries a system code): try again. Anything else was
+ * refused before a request was made, which with valid VAPID settings means the subscription's own keys
+ * are unusable: it is deleted too, so it can't hold up every later push (C.1 review).
+ */
 export function classify(err: unknown): { kind: "dead" | "retry" | "failed"; code: PushErrorCode } {
-  const status = err instanceof WebPushError ? err.statusCode : undefined;
-  if (status === 404 || status === 410) return { kind: "dead", code: "gone" };
-  if (status === 429) return { kind: "retry", code: "rate_limited" };
-  if (status !== undefined && status >= 500) return { kind: "retry", code: "server_error" };
-  if (status !== undefined && status >= 400) return { kind: "failed", code: "bad_request" };
-  // No answer at all: a timeout, a lost connection or a DNS failure. Try again later.
-  return { kind: "retry", code: "timeout" };
+  if (err instanceof WebPushError) {
+    const status = err.statusCode;
+    if (status === 404 || status === 410) return { kind: "dead", code: "gone" };
+    if (status === 429) return { kind: "retry", code: "rate_limited" };
+    if (status >= 500) return { kind: "retry", code: "server_error" };
+    return { kind: "failed", code: "bad_request" };
+  }
+  const isNetwork =
+    err instanceof Error &&
+    (err.message === "push timeout" || err.message === "Socket timeout" || typeof (err as { code?: unknown }).code === "string");
+  if (isNetwork) return { kind: "retry", code: "timeout" };
+  return { kind: "dead", code: "bad_request" };
 }
 
 export type DeviceResult = {
@@ -91,7 +120,10 @@ export async function sendToDevices(row: ClaimedPush, vapid: Vapid, send: Send =
   const results = await Promise.all(
     row.subscriptions.map(async (sub) => {
       try {
-        await withTimeout(send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, options), SEND_TIMEOUT_MS);
+        await withTimeout(
+          Promise.resolve().then(() => send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, options)),
+          SEND_TIMEOUT_MS,
+        );
         return { id: sub.id, kind: "sent" as const, code: null };
       } catch (err) {
         return { id: sub.id, ...classify(err) };
@@ -103,16 +135,17 @@ export async function sendToDevices(row: ClaimedPush, vapid: Vapid, send: Send =
   if (sent.length > 0) return { outcome: "sent", error: null, dead, sent };
   const retry = results.find((r) => r.kind === "retry");
   if (retry) return { outcome: "retry", error: retry.code, dead, sent };
-  const failed = results.find((r) => r.kind === "failed");
+  const failed = results.find((r) => r.kind === "failed") ?? results.find((r) => r.kind === "dead");
   return { outcome: "failed", error: failed?.code ?? "gone", dead, sent };
 }
 
 export type DeliverCounts = { claimed: number; sent: number; retry: number; failed: number };
 
 /**
- * Delivers queued pushes. With a message id: that message's pushes, once, straight after it is sent
- * (called inside after()). Without: older pushes in batches, until none are left or `until` (a time in ms)
- * has passed, for the one-minute schedule (MC38).
+ * Delivers queued pushes, 20 recipients a pass, until a claim returns nothing or `until` (a time in ms)
+ * has passed. With a message id: that message's pushes, straight after it is sent (inside after()).
+ * Without: pushes still queued after 30 seconds, for the one-minute schedule (MC38). A retried row is held
+ * for a minute by record_push_result, so a run never takes it straight back.
  */
 export async function deliver(
   db: Db,
@@ -120,37 +153,29 @@ export async function deliver(
 ): Promise<DeliverCounts> {
   const counts: DeliverCounts = { claimed: 0, sent: 0, retry: 0, failed: 0 };
   const vapid = opts.vapid === undefined ? vapidFromEnv() : opts.vapid;
-  if (!vapid) {
-    console.error("push: VAPID keys are not set; nothing sent");
-    return counts;
-  }
+  if (!vapid) return counts;
   const now = opts.now ?? Date.now;
-  const until = opts.until ?? now() + 50_000;
-  for (;;) {
-    const { data, error } = await db.rpc("claim_push", { p_message_id: opts.messageId, p_limit: 200 });
+  const until = opts.until ?? now() + RUN_MS;
+  while (now() < until) {
+    const { data, error } = await db.rpc("claim_push", { p_message_id: opts.messageId, p_limit: BATCH });
     if (error) throw new Error(`claim_push failed: ${error.code ?? "unknown"}`);
     const rows = claimedPush.array().parse(data ?? []);
+    if (rows.length === 0) break;
     counts.claimed += rows.length;
-    const retriesBefore = counts.retry;
-    for (let i = 0; i < rows.length; i += BATCH) {
-      await Promise.all(
-        rows.slice(i, i + BATCH).map(async (row) => {
-          const result = await sendToDevices(row, vapid, opts.send);
-          counts[result.outcome] += 1;
-          const recorded = await db.rpc("record_push_result", {
-            p_outbox_id: row.outbox_id,
-            p_outcome: result.outcome,
-            p_error: result.error as string,
-            p_dead_subscription_ids: result.dead,
-            p_sent_subscription_ids: result.sent,
-          });
-          if (recorded.error) console.error(`push: record_push_result failed: ${recorded.error.code ?? "unknown"}`);
-        }),
-      );
-    }
-    // record_push_result releases a retried row at once, and claim_push would take it straight back: stop
-    // after a pass with a retry, so each device that failed is tried at most once a minute (MC37).
-    if (opts.messageId || rows.length === 0 || counts.retry > retriesBefore || now() >= until) break;
+    await Promise.all(
+      rows.map(async (row) => {
+        const result = await sendToDevices(row, vapid, opts.send);
+        counts[result.outcome] += 1;
+        const recorded = await db.rpc("record_push_result", {
+          p_outbox_id: row.outbox_id,
+          p_outcome: result.outcome,
+          p_error: result.error as string,
+          p_dead_subscription_ids: result.dead,
+          p_sent_subscription_ids: result.sent,
+        });
+        if (recorded.error) console.error(`push: record_push_result failed: ${recorded.error.code ?? "unknown"}`);
+      }),
+    );
   }
   return counts;
 }

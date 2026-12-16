@@ -8,7 +8,7 @@ const eslintConfig = defineConfig([
   // The secret key skips every row policy, so only these modules may use it (.kiro/specs/messaging-app/design.md 1.2, R14.5).
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/features/{users,auth,files,push}/**", "src/app/api/jobs/**"],
+    ignores: ["src/features/{users,auth,files}/**", "src/features/push/server/**", "src/app/api/jobs/**"],
     rules: {
       "no-restricted-imports": [
         "error",

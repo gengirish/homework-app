@@ -2,7 +2,7 @@
 -- called directly; 180_functions_messages checks that sending a message writes its flag.
 begin;
 \ir helpers.sqlinc
-select plan(45);
+select plan(65);
 
 -- Must flag, with exactly these reasons.
 select is(private.contact_reasons(b)::text, e, 'R9.8 flags ' || e || ': ' || b) from (values
@@ -35,7 +35,17 @@ select is(private.contact_reasons(b)::text, e, 'R9.8 flags ' || e || ': ' || b) 
   ('https://example.org/x', '{link}'),
   ('whatsapp me', '{phrase}'),
   ('mera number lo', '{phrase}'),
-  ('whatsapp me on 0501234567', '{phone,phrase}')
+  ('whatsapp me on 0501234567', '{phone,phrase}'),
+  ('reach me 050/1234567', '{phone}'),
+  ('98765,43210', '{phone}'),
+  ('98765_43210', '{phone}'),
+  ('98765:43210', '{phone}'),
+  ('98765|43210', '{phone}'),
+  ('98765 and 43210', '{phone}'),
+  ('98765 then 43210', '{phone}'),
+  ('O5O1234567', '{phone}'),
+  ('05O1234567', '{phone}'),
+  ('٩٨٧٦٥ و ٤٣٢١٠', '{phone}')
 ) as v(b, e);
 
 -- Must not flag.
@@ -53,7 +63,17 @@ select is(private.contact_reasons(b)::text, '{}', 'R9.12 leaves alone: ' || b) f
   ('I got 18/20 and 17/20, so 35 out of 40'),
   ('Paper 2 is on 03/01/2027, paper 3 on 05/01/2027'),
   ('Question ٣ and ٤ please'),
-  ('صفحة ١٢ و ١٣')
+  ('صفحة ١٢ و ١٣'),
+  ('Do 12, 13, 14, 15, 16 and 17'),
+  ('Room no 204, 205, 206'),
+  ('Q no. 1, 2, 3, 4, 5, 6, 7, 8, 9'),
+  ('do 2, 4, 6, 8, 10, 12, 14'),
+  ('Do 1, 2, 3, 4, 5, 6, 7, 8 and 9'),
+  ('triple 100 points for the team'),
+  ('Do pages 120 and 121 and 122 tonight'),
+  ('Scores: 12/20, 15/20, 18/20'),
+  ('Go to room 2 or 3, not 4'),
+  ('Lesson 4:30-5:30, then 6:00-7:00')
 ) as v(b);
 
 -- Still only flags: a flagged message is stored and announced as "New message" (M10, MC36).
