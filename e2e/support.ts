@@ -66,18 +66,27 @@ export const loginAddress = (loginId: string) => `${loginId.slice(1)}@${loginDom
 
 /** Makes a new person, so that tests never change the seeded ones or each other's. */
 export async function makePerson(role: "student" | "teacher" | "parent" | "admin", withPassword = password): Promise<MadePerson> {
-  const digits = String(200 + Math.floor(Math.random() * 800));
-  const loginId = `+447700900${digits}`;
   const name = `Asha ${role} ${crypto.randomUUID().slice(0, 6)}`;
-  const { data, error } = await server.auth.admin.createUser({
-    email: loginAddress(loginId),
-    password: withPassword,
-    email_confirm: true,
-  });
-  if (error) throw error;
+  // Only 800 numbers are free for tests (+44 7700 900200 to 900999), and people from earlier runs stay
+  // until the next db reset, so a random pick can be taken already: pick again.
+  let digits = "";
+  let loginId = "";
+  let user: { id: string } | null = null;
+  for (let tries = 0; !user; tries++) {
+    digits = String(200 + Math.floor(Math.random() * 800));
+    loginId = `+447700900${digits}`;
+    const { data, error } = await server.auth.admin.createUser({
+      email: loginAddress(loginId),
+      password: withPassword,
+      email_confirm: true,
+    });
+    if (error && error.code === "email_exists" && tries < 50) continue;
+    if (error) throw error;
+    user = data.user;
+  }
   const made = await server.rpc("create_user_records", {
     p_actor: leadId,
-    p_user_id: data.user.id,
+    p_user_id: user.id,
     p_role: role,
     p_full_name: name,
     p_display_name: name,
@@ -87,7 +96,7 @@ export async function makePerson(role: "student" | "teacher" | "parent" | "admin
     p_email: null as unknown as string,
   });
   if (made.error) throw made.error;
-  return { id: data.user.id, name, loginId, typed: `07700 900${digits}`, email: loginAddress(loginId) };
+  return { id: user.id, name, loginId, typed: `07700 900${digits}`, email: loginAddress(loginId) };
 }
 
 /** Fills the sign-in form like a person in the United Kingdom, and sends it. */
