@@ -3,7 +3,7 @@
 -- Group G's fixture messages, oldest first: m_old, m_rm, m_norm, m_att, m_erased, m_tg, m_hid, m_flag, m_adm.
 begin;
 \ir helpers.sqlinc
-select plan(33);
+select plan(38);
 
 -- ===== G-fn-47 admin_group_history ===============================================================
 select t.xs('G-fn-47/AD+LD: admins read any group', t.codes('AD') || t.codes('LD'), $tap$select * from public.admin_group_history(t.id('G'))$tap$, '9');
@@ -40,8 +40,16 @@ select t.x('G-fn-47/AD: from after to is invalid_value', 'coord', $tap$select * 
 -- ===== G-fn-48 admin_group_events ================================================================
 select t.xs('G-fn-48/TG+SG+PG+OG+RM+AR+SU: not_found for everyone else', t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select * from public.admin_group_events(t.id('G'))$tap$, 'E:P0001:not_found');
 select t.xs('G-fn-48/AN: signed out can''t call it', t.codes('AN'), $tap$select * from public.admin_group_events(t.id('G'))$tap$, 'E:42501');
-select t.xv('G-fn-48/AD: hidden messages are listed with who hid them and why', 'coord', $tap$(select string_agg(action || ':' || actor_name || ':' || reason, ',' order by event_key) from public.admin_group_events(t.id('G')) where message_id is not null)$tap$,
-  (select string_agg('message.hidden:' || display_name || ':' || r, ',' order by k) from (values ('m' || t.id('m_erased')::text, 'legal request'), ('m' || t.id('m_hid')::text, 'rude')) v(k, r), public.profiles where id = t.id('coord')));
+select t.xs('G-fn-48/AD+LD: admins read any group''s changes', t.codes('AD') || t.codes('LD'), $tap$select * from public.admin_group_events(t.id('G'))$tap$, '2');
+select t.x('G-fn-48/AD: an archived group the same way', 'coord', $tap$select * from public.admin_group_events(t.id('A'))$tap$, '0');
+select t.xnoaud('G-fn-48/AD: reading writes no audit entry', 'coord', $tap$select * from public.admin_group_events(t.id('G'))$tap$, '2|0');
+select t.xv('G-fn-48/AD: a hide is listed with who hid it and why', 'coord', $tap$(select action || ':' || actor_name || ':' || reason from public.admin_group_events(t.id('G')) where message_id = t.id('m_hid'))$tap$,
+  (select 'message.hidden:' || display_name || ':rude' from public.profiles where id = t.id('coord')));
+select t.xv('G-fn-48/AD: an erasure is listed once, as an erasure by the lead, never as a hide', 'coord', $tap$(select string_agg(action || ':' || actor_name || ':' || coalesce(reason, ''), ',') from public.admin_group_events(t.id('G')) where message_id = t.id('m_erased'))$tap$,
+  (select 'content.erased:' || display_name || ':legal request' from public.profiles where id = t.id('lead')));
+select t.xv('G-fn-48/AD: the next page starts after the last row', 'coord', $tap$(with f as (select at, event_key from public.admin_group_events(t.id('G')) order by at desc, event_key desc)
+  select (select array_agg(event_key) from public.admin_group_events(t.id('G'), p_before_at => (select at from f limit 1), p_before_key => (select event_key from f limit 1)))
+    = (select array_agg(event_key) from (select event_key from f offset 1) x))$tap$, 'true');
 select t.seq('G-fn-48/AD: adding and removing a member is listed with both names, newest first (same time: later entry first)',
   (select 'member.removed:' || c.display_name || ':' || s.display_name || ',member.added:' || c.display_name || ':' || s.display_name from public.profiles c, public.profiles s where c.id = t.id('coord') and s.id = t.id('fs1')),
   '_coord', $tap$select * from public.add_members(t.id('G'), array[t.id('fs1')]::uuid[])$tap$,

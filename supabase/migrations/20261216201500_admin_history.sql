@@ -79,7 +79,7 @@ end;
 $$;
 
 -- "Changes to this group", newest first: members added and removed, archived and restored, messages
--- hidden. Paged by (at, event_key): pass the last row's pair for the next page.
+-- hidden, content erased. Paged by (at, event_key): pass the last row's pair for the next page.
 create function public.admin_group_events(
   p_group_id uuid,
   p_before_at timestamptz default null,
@@ -111,9 +111,18 @@ begin
       or (a.entity = 'groups' and a.entity_id = p_group_id::text
         and a.action in ('group.archived', 'group.restored'))
     union all
-    select m.hidden_at, 'm' || m.id::text, 'message.hidden', m.hidden_by, null::uuid, m.id, m.hidden_reason
+    -- A hide on its own. Erasure also fills hidden_* when they were empty (guard_message), at the same
+    -- time: that is the erasure, listed below, not a hide.
+    select m.hidden_at, 'h' || m.id::text, 'message.hidden', m.hidden_by, null::uuid, m.id, m.hidden_reason
     from public.messages m
     where m.group_id = p_group_id and m.hidden_at is not null
+      and (m.erased_at is null or m.hidden_at < m.erased_at)
+    union all
+    -- A legal erasure (G-fn-20), by the lead who did it.
+    select m.erased_at, 'm' || m.id::text, 'content.erased', m.erased_by, null::uuid, m.id,
+      case when m.hidden_at = m.erased_at then m.hidden_reason end
+    from public.messages m
+    where m.group_id = p_group_id and m.erased_at is not null
   ) e
   left join public.profiles actor on actor.id = e.actor_id
   left join public.profiles person on person.id = e.person_id
