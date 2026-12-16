@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 // Colours are the --accent and --bg tokens in src/app/components.css (a manifest cannot read CSS).
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Class Notes",
-    short_name: "Class Notes",
+    name: "ClassChat",
+    short_name: "ClassChat",
     description: "Group messages for your classes",
     id: "/",
     start_url: "/",
