@@ -5,6 +5,7 @@ import { loginEmail, toLoginId } from "./fields";
 import { addMembersForm, groupFilters, groupForm } from "./groups";
 import { hideMessageForm, sendMessageForm } from "./messages";
 import { createPersonForm, editPersonForm, peopleFilters } from "./people";
+import { claimedPush, pushSubscriptionForm } from "./push";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const fieldsOf = (result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
@@ -146,5 +147,31 @@ describe("messages", () => {
 
   test("hiding needs a reason", () => {
     expect(fieldsOf(hideMessageForm.safeParse({ messageId: id(1), reason: " " }))).toEqual(["reason"]);
+  });
+});
+
+describe("push", () => {
+  const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "BEl6_a-b=", auth: "k9_-" }, platform: "android" };
+
+  test("a subscription needs an https endpoint, URL-safe keys and a known platform", () => {
+    expect(pushSubscriptionForm.parse(sub).platform).toBe("android");
+    expect(pushSubscriptionForm.safeParse({ ...sub, endpoint: "http://fcm.googleapis.com/x" }).success).toBe(false);
+    expect(pushSubscriptionForm.safeParse({ ...sub, keys: { ...sub.keys, auth: "a b" } }).success).toBe(false);
+    expect(pushSubscriptionForm.safeParse({ ...sub, platform: "windows" }).success).toBe(false);
+  });
+
+  test("a claimed push carries ids, title, body and devices, nothing else", () => {
+    const row = {
+      outbox_id: 7,
+      recipient_id: id(1),
+      group_id: id(2),
+      title: "IGCSE Physics",
+      body: "New message",
+      unread_total: 4,
+      subscriptions: [{ id: id(3), endpoint: sub.endpoint, p256dh: "k", auth: "a" }],
+      phone: "+447700900123",
+    };
+    expect(claimedPush.parse(row)).not.toHaveProperty("phone");
+    expect(claimedPush.safeParse({ ...row, unread_total: -1 }).success).toBe(false);
   });
 });

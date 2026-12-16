@@ -8,7 +8,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 |---|---|---|---|
 | A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
 | B. Foundation | B | In progress: B.1–B.9 done; Gate B waits for two owner decisions (see B.9) | 15 Dec 2026 |
-| C. Messaging | C | Not started | – |
+| C. Messaging | C | In progress: C.1 built (16 Dec, ahead of the 26 Dec start, on the owner's instruction while Gate B waits for its two decisions) | 16 Dec 2026 |
 | D. Pilot and launch | D | Not started | – |
 
 ## Phase A
@@ -61,6 +61,33 @@ Specs and matrix use one set of function names (design.md section 20), checked b
 **Follow-ups noted at the merges:** texts the builders wrote inline need copy keys (people, groups and profile screens); `archive` and `search` icons; the admin "Open" chat link and the flag badge on the groups list wait for phase C; the generated types show `login_suffix` and `email` as never null; Realtime drops the first broadcast after a database restart, so the chat screen must refetch on reconnect (C.2).
 
 **Push spike, 15 Dec 2026** (PR #4, tested by the owner on a real Android phone in Chrome and a real iPhone as a home-screen app on iOS 16.4+, against the production spike page): a notification sent while the phone was locked arrived on the lock screen of both; both showed the number on the app icon (`setAppBadge`, from the page and from the service worker on push). This lowers the risk for C.3 and covers half of Gate C's phone condition; Gate C still needs the real C.3 build to pass the same test. PR #4 lists the gotchas and the code to reuse. **Before the pilot:** the spike is removed from `replan-messaging` (B.9); set `VAPID_*` as project environment variables (C.3/D.1); today production serves the public spike routes and the VAPID keys are on that one deployment only.
+
+## Phase C
+
+| Task | Result |
+|---|---|
+| Before C.1 | PR #15: pgTAP helpers defer constraints again after each step (the `has_contacts` trigger fired early in later steps), two pgTAP tests for the rule, and a `contacts_required` message for admins. PR #16: the e2e helper picks another login number when one is taken (one run in five failed on it). Full check on main after both: 248 unit, 57 API (1 to-do), db lint, 929 pgTAP, build, 34 browser tests. PR #17 (another session, owner-approved): **CI runs on GitHub for the first time** and passes, in three jobs (types, lint and unit; database and API; browser tests), each on a fresh Supabase; each test file has its own block of login numbers; `scripts/local-env.mjs` now writes `LOGIN_EMAIL_DOMAIN`, without which every CI sign-in failed. Full check on main after it passed |
+| C.1 Contracts, push sender, job, flag | Contracts `push.ts` (subscription form, claimed push, payload, error codes) and chat rows in `messages.ts` (`myGroupRow`, `chatMessageRow`, `groupPersonRow`, `markReadForm`). Push sender `src/features/push/server/sender.ts` (`web-push` 4: TTL 24 h, urgency high, a Topic per group, 20 recipients at a time, 10 s per device, errors as codes) and `announce(messageId)` for the send actions, which runs it in `after()`. Jobs `GET /api/jobs/push` (every minute: starts 20-recipient passes for up to 45 s) and `GET /api/jobs/sweep` (hourly: `sweep()`, then leftover uploads through `unlinked_files`, `src/features/files/sweep.ts`): both take `Authorization: Bearer $CRON_SECRET` compared in constant time and answer 404 to anyone else. Migration `20261216201300_contact_flag_wider`: digits of eight more Indian scripts, Arabic number words, numbers mixing digits and words (B.9 finding 4). `220_contact_flag.test.sql`: 30 must-flag and 14 must-not-flag examples; the new cases were checked to fail on the old function. The outbox trigger, `claim_push` and `record_push_result` were already built in B.2 and tested in 100 and 190 |
+
+**C.1 notes**
+
+- *Independent review of C.1 (PR #18), 16 Dec 2026:* no critical or high findings; one medium and five low, all fixed before merging:
+  1. *Medium:* the flag missed `050/1234567`, `O5O1234567` and similar, and an unflagged first line reaches lock screens (R11.4). Now a slash between groups of three or more digits, or an underscore or bar, may split a number, and O beside a digit is a zero.
+  2. Errors web-push raises before sending (a subscription's malformed keys, a malformed `VAPID_SUBJECT`) were retried as `timeout`. VAPID settings are now checked once, the subject the way web-push checks it, and nothing is sent if they are wrong; any other error raised before sending fails that push (`bad_request`) without a retry.
+  3. and 6. A pass of 200 could outlast the function and widen the gap between the membership check and the send. Claims are now 20 at a time (one pass is at most 10 s) and no pass starts after 45 s.
+  4. `claim_push` counted skipped rows towards its limit, so a batch of only skipped rows returned nothing and the job stopped. Migration `20261216201400_push_pacing` lets it look up to five times further; and `record_push_result` now holds a retried row for one minute instead of releasing it, so the job never takes it straight back (matrix G-fn-35 updated, with its pgTAP test, and a new one for the limit).
+  5. New false positives (`Do 12, 13, 14…`, `Room no 204, 205`, `triple 100`): "do", "no", "sat", "tin", "che", "ath" don't count in the mixed check, and "double/triple" repeat one digit. 65 flag examples now (40 flag, 24 don't).
+  Also from its notes: the ESLint exception for the secret key is narrowed to `features/push/server/` (design.md 1.2), and the sweep has its own hourly route.
+- *Second independent review (the fix commit), 16 Dec 2026:* one medium and four low, fixed:
+  1. *Medium:* the first fix deleted a subscription on any error raised before sending, so a `VAPID_SUBJECT` that passed our check but not web-push's (`https://<your-site>`) would have deleted every device. Now only 404 or 410 deletes (as G-fn-35 says), the subject is checked with `new URL()` as web-push does, and only Node's network codes count as "no answer" (an invalid curve key fails instead of retrying).
+  2. The comma, colon and "and/then" joiners flagged ordinary maths and history (`299,792,458`, `sum of 45678 and 12345`): removed. US and year-first dates are taken out before the check. **Accepted misses:** `98765,43210`, `98765 and 43210`, digits split by a word such as "do" or "x". 74 flag examples now (37 flag, 36 don't).
+  3. Runs of O longer than two: the O-to-zero step now repeats (at most ten times).
+  4. `claim_push` looks up to 1,000 rows ahead whatever its limit (it was five times the limit, 100 for a claim of 20).
+  5. Matrix G-fn-34 and G-fn-35 wording brought up to date.
+  Left as they are: the job routes answer 405 to other methods (R11.15 "refuse" holds); `record_push_result` has no claim token, so a run stalled over 2 minutes could double-send (as before C.1).
+- *Environment:* `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (as PLAN section 4 and design.md 9.1 say; the spike used `VAPID_PUBLIC_KEY`), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`. Without the VAPID keys the sender logs once and leaves rows queued.
+- *Ownership for the builders:* C.3 owns `features/push` except `features/push/server/` (lead). C.2's send actions call `announce()` with the new message id.
+- **Waiting for the owner:** (1) apply `20261216201300` and `20261216201400` to hosted (`supabase db push`); (2) what runs the two jobs (every minute, hourly). A Vercel schedule needs a plan that allows a one-minute schedule. Supabase `pg_cron` with `pg_net` is free, but it keeps `CRON_SECRET` in the database (in Vault), which matrix G-config-13 forbids, so that needs the owner's waiver and a matrix change. Nothing is scheduled yet: until then pushes go out only straight after a message, and nothing is retried or swept.
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
