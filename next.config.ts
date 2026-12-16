@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   experimental: { authInterrupts: true },
   // PDFKit reads its font data from its own folder at run time, so it must not be bundled (C.4 export).
   serverExternalPackages: ["pdfkit"],
+  // The export's fonts are read from disk at run time, so the deploy must carry them.
+  outputFileTracingIncludes: { "/admin/groups/[id]/export/file": ["./src/features/moderation/fonts/**"] },
   // The browser must always see a new service worker or offline page straight away.
   headers: async () =>
     ["/sw.js", "/icons/offline.html"].map((source) => ({
