@@ -39,6 +39,31 @@ export const RUN_MS = 45_000;
 
 const decodedLength = (key: string) => (/^[A-Za-z0-9_-]+$/.test(key) ? Buffer.from(key, "base64url").length : 0);
 
+/** The same test web-push makes on every send: a URL that parses, with mailto: or https:. */
+function isSubject(subject: string): boolean {
+  if (/\s/.test(subject)) return false;
+  try {
+    const url = new URL(subject);
+    return url.protocol === "https:" ? url.hostname.length > 0 : url.protocol === "mailto:" && url.pathname.includes("@");
+  } catch {
+    return false;
+  }
+}
+
+/** Node's codes for a request that got no answer. Anything else raised before an answer is not retried. */
+const NETWORK_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENETDOWN",
+]);
+
 /**
  * The VAPID details, or null when they are missing or malformed: then nothing is sent and rows stay
  * queued, rather than every push failing on its own. The public key is 65 bytes, the private key 32, and
@@ -52,7 +77,7 @@ export function vapidFromEnv(env: Record<string, string | undefined> = process.e
     console.error("push: VAPID keys are not set; nothing sent");
     return null;
   }
-  if (decodedLength(publicKey) !== 65 || decodedLength(privateKey) !== 32 || !/^(mailto:\S+@\S+|https:\/\/\S+)$/.test(subject)) {
+  if (decodedLength(publicKey) !== 65 || decodedLength(privateKey) !== 32 || !isSubject(subject)) {
     console.error("push: VAPID keys or subject are malformed; nothing sent");
     return null;
   }
@@ -68,10 +93,11 @@ export function topicFor(groupId: string): string {
 }
 
 /**
- * What one device's answer means. 404 and 410: the subscription is dead and is deleted (R11.7). No
- * answer (a timeout or a network error, which carries a system code): try again. Anything else was
- * refused before a request was made, which with valid VAPID settings means the subscription's own keys
- * are unusable: it is deleted too, so it can't hold up every later push (C.1 review).
+ * What one device's answer means. Only 404 and 410 delete a subscription (R11.7, matrix G-fn-35). No
+ * answer (a timeout, or a network error with one of Node's codes): try again. Anything else was refused
+ * before a request was made, such as a subscription's unusable keys: that push fails without a retry, so it
+ * can't hold up the queue, and nothing is deleted, so a setting that is wrong for everyone can't wipe
+ * everyone's devices (C.1 reviews).
  */
 export function classify(err: unknown): { kind: "dead" | "retry" | "failed"; code: PushErrorCode } {
   if (err instanceof WebPushError) {
@@ -81,11 +107,14 @@ export function classify(err: unknown): { kind: "dead" | "retry" | "failed"; cod
     if (status >= 500) return { kind: "retry", code: "server_error" };
     return { kind: "failed", code: "bad_request" };
   }
+  const code = err instanceof Error ? (err as { code?: unknown }).code : undefined;
   const isNetwork =
     err instanceof Error &&
-    (err.message === "push timeout" || err.message === "Socket timeout" || typeof (err as { code?: unknown }).code === "string");
+    (err.message === "push timeout" ||
+      err.message === "Socket timeout" ||
+      (typeof code === "string" && (NETWORK_CODES.has(code) || code.startsWith("UND_ERR_"))));
   if (isNetwork) return { kind: "retry", code: "timeout" };
-  return { kind: "dead", code: "bad_request" };
+  return { kind: "failed", code: "bad_request" };
 }
 
 export type DeviceResult = {

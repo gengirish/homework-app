@@ -2,7 +2,7 @@
 -- called directly; 180_functions_messages checks that sending a message writes its flag.
 begin;
 \ir helpers.sqlinc
-select plan(65);
+select plan(74);
 
 -- Must flag, with exactly these reasons.
 select is(private.contact_reasons(b)::text, e, 'R9.8 flags ' || e || ': ' || b) from (values
@@ -37,15 +37,12 @@ select is(private.contact_reasons(b)::text, e, 'R9.8 flags ' || e || ': ' || b) 
   ('mera number lo', '{phrase}'),
   ('whatsapp me on 0501234567', '{phone,phrase}'),
   ('reach me 050/1234567', '{phone}'),
-  ('98765,43210', '{phone}'),
   ('98765_43210', '{phone}'),
-  ('98765:43210', '{phone}'),
   ('98765|43210', '{phone}'),
-  ('98765 and 43210', '{phone}'),
-  ('98765 then 43210', '{phone}'),
   ('O5O1234567', '{phone}'),
   ('05O1234567', '{phone}'),
-  ('٩٨٧٦٥ و ٤٣٢١٠', '{phone}')
+  ('05OOOOO1234', '{phone}'),
+  ('reach me 0501/234567', '{phone}')
 ) as v(b, e);
 
 -- Must not flag.
@@ -73,7 +70,19 @@ select is(private.contact_reasons(b)::text, '{}', 'R9.12 leaves alone: ' || b) f
   ('Do pages 120 and 121 and 122 tonight'),
   ('Scores: 12/20, 15/20, 18/20'),
   ('Go to room 2 or 3, not 4'),
-  ('Lesson 4:30-5:30, then 6:00-7:00')
+  ('Lesson 4:30-5:30, then 6:00-7:00'),
+  ('Speed of light is 299,792,458 m/s'),
+  ('India has about 1,400,000,000 people'),
+  ('The budget was 10,00,00,000 rupees'),
+  ('Find the sum of 45678 and 12345'),
+  ('Add 12500 and 37500'),
+  ('Compare 1857, 1905 and 1947'),
+  ('Pages 1001-1010 and 1020'),
+  ('Due 12/20/2026 5:30pm'),
+  ('Test on 2026/12/20 9am'),
+  ('Scores 12/20,15/20,18/20'),
+  ('Answers 1,2,3,4,5,6,7,8,9'),
+  ('Class 9:00-10:00, 11:00-12:00')
 ) as v(b);
 
 -- Still only flags: a flagged message is stored and announced as "New message" (M10, MC36).

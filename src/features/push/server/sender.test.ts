@@ -49,13 +49,14 @@ describe("vapidFromEnv", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(vapidFromEnv({ ...env, VAPID_SUBJECT: undefined })).toBeNull();
     expect(vapidFromEnv({ ...env, VAPID_SUBJECT: "admin@example.com" })).toBeNull();
+    expect(vapidFromEnv({ ...env, VAPID_SUBJECT: "https://<your-site>" })).toBeNull();
+    expect(vapidFromEnv({ ...env, VAPID_SUBJECT: "https://example.com:99999" })).toBeNull();
+    expect(vapidFromEnv({ ...env, VAPID_SUBJECT: "https://[" })).toBeNull();
     expect(vapidFromEnv({ ...env, NEXT_PUBLIC_VAPID_PUBLIC_KEY: "short" })).toBeNull();
     expect(vapidFromEnv({ ...env, VAPID_PRIVATE_KEY: `${PRIVATE_KEY}+` })).toBeNull();
     expect(error.mock.calls.map((c) => c[0])).toEqual([
       "push: VAPID keys are not set; nothing sent",
-      "push: VAPID keys or subject are malformed; nothing sent",
-      "push: VAPID keys or subject are malformed; nothing sent",
-      "push: VAPID keys or subject are malformed; nothing sent",
+      ...Array(6).fill("push: VAPID keys or subject are malformed; nothing sent"),
     ]);
     error.mockRestore();
   });
@@ -86,8 +87,14 @@ describe("classify", () => {
     expect(classify(new Error("push timeout"))).toEqual({ kind: "retry", code: "timeout" });
   });
 
-  it("deletes a subscription whose own keys web-push refuses before sending (C.1 review)", () => {
-    expect(classify(new Error(BAD_KEY))).toEqual({ kind: "dead", code: "bad_request" });
+  it("fails, without a retry and without deleting anything, what web-push refuses before sending (C.1 reviews)", () => {
+    expect(classify(new Error(BAD_KEY))).toEqual({ kind: "failed", code: "bad_request" });
+    expect(classify(new Error("Vapid subject is not a valid URL."))).toEqual({ kind: "failed", code: "bad_request" });
+    const curve = Object.assign(new Error("Public key is not valid for specified curve"), {
+      code: "ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY",
+    });
+    expect(classify(curve)).toEqual({ kind: "failed", code: "bad_request" });
+    expect(classify("not even an error")).toEqual({ kind: "failed", code: "bad_request" });
   });
 });
 
@@ -151,14 +158,14 @@ describe("sendToDevices", () => {
     });
   });
 
-  it("deletes a device with unusable keys, even when web-push throws at once", async () => {
+  it("fails a device with unusable keys without deleting it, even when web-push throws at once", async () => {
     const send = vi.fn(() => {
       throw new Error(BAD_KEY);
     });
     expect(await sendToDevices(oneDevice(), vapid, asSend(send))).toEqual({
       outcome: "failed",
       error: "bad_request",
-      dead: [SUB_A],
+      dead: [],
       sent: [],
     });
   });

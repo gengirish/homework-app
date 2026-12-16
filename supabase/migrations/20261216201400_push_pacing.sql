@@ -4,7 +4,8 @@
 --    once, the next claim took it straight back, so a phone that was briefly unreachable used up its five
 --    attempts in seconds. Matrix G-fn-35 is updated to match.
 -- 2. claim_push: rows it marks skipped or failed no longer count towards p_limit. Before, a batch made only of
---    such rows returned nothing, and the job took that to mean the queue was empty.
+--    such rows returned nothing, and the job took that to mean the queue was empty. It now looks up to 1,000
+--    rows ahead, whatever p_limit is.
 -- Grants are kept: create or replace doesn't change them.
 
 create or replace function public.claim_push(p_message_id uuid default null, p_limit integer default 200)
@@ -31,8 +32,8 @@ begin
       and case when p_message_id is null then o.created_at < now() - interval '30 seconds'
           else o.message_id = p_message_id end
     order by o.id
-    -- Skipped and expired rows don't count towards p_limit, so look further than it (C.1 review).
-    limit least(v_limit * 5, 1000)
+    -- Skipped and expired rows don't count towards p_limit, so look up to 1,000 rows ahead (C.1 reviews).
+    limit 1000
     for update skip locked
   loop
     if v_row.created_at < now() - interval '24 hours' then
