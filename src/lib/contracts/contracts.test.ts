@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { changePasswordForm, signInForm } from "./auth";
 import { loginEmail, toLoginId } from "./fields";
 import { addMembersForm, groupFilters, groupForm } from "./groups";
-import { hideMessageForm, sendMessageForm } from "./messages";
+import { exportForm, hideMessageForm, sendMessageForm } from "./messages";
 import { createPersonForm, editPersonForm, peopleFilters } from "./people";
 import { claimedPush, pushSubscriptionForm } from "./push";
 
@@ -173,5 +173,23 @@ describe("push", () => {
     };
     expect(claimedPush.parse(row)).not.toHaveProperty("phone");
     expect(claimedPush.safeParse({ ...row, unread_total: -1 }).success).toBe(false);
+  });
+});
+
+describe("export form (C.4)", () => {
+  const base = { groupId: id(1), format: "csv", timeZone: "Asia/Dubai" };
+  test("everything, or a range of days in a known time zone", () => {
+    expect(exportForm.safeParse(base).success).toBe(true);
+    expect(exportForm.parse(base).includeHidden).toBe(true);
+    expect(exportForm.safeParse({ ...base, from: "2026-12-01", to: "2026-12-01" }).success).toBe(true);
+  });
+  test.each([
+    [{ timeZone: "Mars/Olympus" }, "timeZone"],
+    [{ format: "xlsx" }, "format"],
+    [{ from: "2026-12-01" }, "to"],
+    [{ from: "2026-12-02", to: "2026-12-01" }, "to"],
+    [{ from: "2026-13-01", to: "2026-12-01" }, "from"],
+  ])("refuses %o", (change, field) => {
+    expect(fieldsOf(exportForm.safeParse({ ...base, ...change }))).toContain(field);
   });
 });

@@ -75,3 +75,37 @@ export const groupPersonRow = z.object({
   is_me: z.boolean(),
 });
 export type GroupPersonRow = z.infer<typeof groupPersonRow>;
+
+/** Rows one export may hold; above this the screen asks for a shorter range (history.export.err_too_big). */
+export const EXPORT_MAX_ROWS = 20000;
+
+/** A time zone the server's Intl knows, as the browser reports it (design.md 12, R10.2). */
+const timeZone = z.string().refine((zone) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}, t("err.generic"));
+
+/** A calendar day, yyyy-mm-dd, in the admin's time zone. */
+const day = z.iso.date();
+
+/**
+ * The export form (task C.4, design.md 12). No dates means everything. `to` is inclusive here; the
+ * server turns the days into [from 00:00, the day after `to` 00:00) in `timeZone` for export_group,
+ * which takes p_from < p_to. includeHidden false shows "Removed by admin" in place of the original.
+ */
+export const exportForm = z
+  .object({
+    groupId: id,
+    format: z.enum(["pdf", "csv"]),
+    from: day.optional(),
+    to: day.optional(),
+    timeZone,
+    includeHidden: z.boolean().default(true),
+  })
+  .refine((v) => (v.from === undefined) === (v.to === undefined), { message: t("err.generic"), path: ["to"] })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: t("err.generic"), path: ["to"] });
+export type ExportForm = z.output<typeof exportForm>;
