@@ -129,6 +129,23 @@ test("a full read when the channel joins, so a missed broadcast is caught", asyn
   expect(screen.getByText(t("chat.message.removed"))).toBeTruthy();
 });
 
+test("a full read reaches older messages too, so a hide missed on one of them is caught (rule 6)", async () => {
+  const at = (i: number) => new Date(Date.UTC(2026, 11, 16, 8, 0, i)).toISOString();
+  const all = Array.from({ length: 150 }, (_, i) => row(`m${i}`, at(i)));
+  render(<ChatView group={GROUP} initial={all} />);
+  await joined();
+  readMessages.mockImplementation(async (args: { after?: string; before?: string | null }) => {
+    if (args.after) return { ok: true, data: [] };
+    if (!args.before) return { ok: true, data: all.slice(50) };
+    if (args.before === at(50)) return { ok: true, data: all.slice(0, 50).map((m) => (m.id === "m10" ? { ...m, is_hidden: true, body: null } : m)) };
+    return { ok: true, data: [] };
+  });
+  expect(screen.getByText("body m10")).toBeTruthy();
+  act(() => onStatus("SUBSCRIBED"));
+  await waitFor(() => expect(screen.queryByText("body m10")).toBeNull());
+  expect(readMessages).toHaveBeenCalledWith({ groupId: "g1", before: at(50), limit: 100 });
+});
+
 test("not_found shows the message and goes back to My groups (rule 8, R5.20)", async () => {
   render(<ChatView group={GROUP} initial={first} />);
   await joined();

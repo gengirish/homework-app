@@ -81,9 +81,18 @@ export function ChatView({ group, initial }: { group: ChatGroup; initial: ChatMe
         if (result.data.length < CATCH_UP || !after) break;
       }
       if (full) {
-        const latest = await readMessages({ groupId: group.id, limit: PAGE_SIZE });
-        if (!settle(latest)) return false;
-        if (latest.data.length > 0) commit(mergeMessages(held.current, latest.data));
+        // Everything on screen is read again, back to the oldest message held (pages loaded with "Show
+        // earlier" included), so a hide the channel missed never leaves the words showing (rule 6).
+        const oldest = held.current[0]?.created_at ?? null;
+        let before: string | null = null;
+        for (;;) {
+          const page = await readMessages({ groupId: group.id, before, limit: CATCH_UP });
+          if (!settle(page)) return false;
+          if (page.data.length > 0) commit(mergeMessages(held.current, page.data));
+          const first = page.data[0]?.created_at ?? null;
+          if (page.data.length < CATCH_UP || !first || !oldest || first <= oldest) break;
+          before = first;
+        }
       }
       return true;
     },
@@ -91,8 +100,8 @@ export function ChatView({ group, initial }: { group: ChatGroup; initial: ChatMe
   );
 
   /**
-   * Reads what is new: everything after the newest message held. A full read also reads the latest page
-   * again, which is how a hide that the channel missed shows up. A request that comes while one is
+   * Reads what is new: everything after the newest message held. A full read also reads every message
+   * held again, which is how a hide that the channel missed shows up. A request that comes while one is
    * running is folded into one more pass.
    */
   const sync = useCallback(
