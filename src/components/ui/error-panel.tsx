@@ -13,12 +13,15 @@ function isConnectionError(error: unknown): boolean {
   );
 }
 
-/** For `error.tsx` files: says what failed and offers another try. Never show the error itself. */
+/**
+ * For `error.tsx` files: says what failed and offers another try. Never show the error itself. Mentions
+ * the connection only when the browser really is offline: most errors that reach here come from the server.
+ */
 export function ErrorPanel({ title, error, retry }: { title?: string; error?: unknown; retry: () => void }) {
-  const general = () => t(isConnectionError(error) ? "err.offline" : "err.generic");
+  const body = t(isConnectionError(error) ? "err.offline" : title ? "err.load_failed" : "err.generic");
   return (
     <Alert tone="bad" title={title ?? "Something went wrong"}>
-      <p>{title ? "Nothing was changed. Check your connection and try again." : general()}</p>
+      <p>{body}</p>
       <Button variant="secondary" onClick={retry}>
         {t("common.retry")}
       </Button>

@@ -3,20 +3,24 @@ import { parsePhoneNumberFromString, getCountries, getCountryCallingCode, type C
 import { firstCountries } from "@/lib/contracts/fields";
 import { t } from "@/lib/copy";
 import type { PersonRow } from "@/lib/contracts/people";
+import { displayPhone, noPhone, toE164 } from "@/lib/phone";
 
-/** "+44 7700 900123 b": the number as people write it, then the letter for a shared phone. Admin screens only. */
-export function showLogin(phone: string, suffix: string | null): string {
-  const number = parsePhoneNumberFromString(phone);
-  const text = number ? number.formatInternational() : phone;
-  return suffix ? `${text} ${suffix}` : text;
+/**
+ * "+44 7700 900123 b": the number as people write it, then the letter for a shared phone. Admin screens only.
+ * "—" for a person with no phone on record, such as an old profile with no contacts row.
+ */
+export function showLogin(phone: unknown, suffix: string | null): string {
+  const text = displayPhone(phone);
+  return suffix && text !== noPhone ? `${text} ${suffix}` : text;
 }
 
-/** The country and the number as typed in the box, for the change-login form: "GB" and "07700 900123 b". */
-export function splitLogin(phone: string, suffix: string | null): { country: string; number: string } {
-  const parsed = parsePhoneNumberFromString(phone);
-  const country = parsed?.country ?? "GB";
-  const national = parsed ? parsed.formatNational() : phone;
-  return { country, number: suffix ? `${national} ${suffix}` : national };
+/** The country and the number as typed in the box, for the change-login form: "GB" and "07700 900123 b". Empty when there is no number. */
+export function splitLogin(phone: unknown, suffix: string | null): { country: string; number: string } {
+  const e164 = toE164(phone);
+  const parsed = e164 ? parsePhoneNumberFromString(e164) : undefined;
+  if (!parsed) return { country: "GB", number: "" };
+  const national = parsed.formatNational();
+  return { country: parsed.country ?? "GB", number: suffix ? `${national} ${suffix}` : national };
 }
 
 /** The initials in the round badge. */
