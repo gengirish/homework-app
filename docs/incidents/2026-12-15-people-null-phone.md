@@ -40,7 +40,7 @@ connection, which was wrong. A person's own page and their change-login page fai
 ## Finding the rows (read only)
 
 Returns ids and the problem, never a phone or a name. Run it with the read-only SQL editor or
-`supabase db query --linked`.
+`supabase db query --linked --project-ref <ref>`.
 
 ```sql
 select p.id, p.role, p.status, p.is_lead, p.created_at,
@@ -57,30 +57,30 @@ order by p.created_at;
 Expected on hosted, 15 Dec 2026: 8 rows, all `no contacts row` and `deactivated`. The other two problems
 can't happen while the column's check is in place.
 
-## Data hardening: `supabase/pending/profiles_have_contacts.sql`
+## Data hardening: `supabase/migrations/20261216201200_profiles_have_contacts.sql`
 
 `person_contacts.phone` is already `NOT NULL` with an E.164 check, so the hardening that was missing is
-"every profile that isn't deactivated has a contacts row". The file adds a deferred constraint trigger for that
-(`contacts_required` at commit) and refuses to run while any active or suspended profile still has no
-contacts row. It is not applied, and it sits outside `supabase/migrations/` so that `db reset` and
-`db push` skip it.
+"every profile that isn't deactivated has a contacts row". The migration adds a deferred constraint trigger
+for that (`contacts_required` at commit), on inserting a profile, on changing its status, and on changing
+a contacts row's `person_id`. It refuses to run while any active or suspended profile has no contacts row.
 
-Order of operations:
+**Applied to hosted on 16 Dec 2026** with `supabase db push`, on the owner's instruction, before any local
+run or pgTAP test. Before the push, the read-only query found 8 profiles without contacts, all deactivated
+(1 admin, 2 teachers, 5 students), and the hosted and local migration histories matched. Afterwards both
+triggers and the function were present, the migration was recorded on hosted, the 8 profiles were
+unchanged, and `supabase db lint` on hosted found nothing.
 
-1. Merge and deploy the app fix: preview first, then production with the owner's OK. This ends the crash
-   whatever the data, so nothing below is urgent.
-2. Run the read-only query on hosted. Every row it returns must be `deactivated`. If one isn't, the owner
-   decides whether to deactivate it or give it a contacts row; both are data changes and need the owner's OK.
-3. Move the file into `supabase/migrations/` as `<timestamp>_profiles_have_contacts.sql`, with a timestamp
-   later than the newest migration there.
-4. Add its pgTAP tests to `supabase/tests/010_profiles.test.sql` and raise that file's `plan()` count to match:
+Still to do:
+
+1. Merge this branch to main soon. Until then hosted has a migration that main doesn't, and a
+   `supabase db push` from main stops with "Remote migration versions not found in local migrations directory".
+2. Add its pgTAP tests to `supabase/tests/010_profiles.test.sql` and raise that file's `plan()` count to match:
    - a profile inserted with no contacts row is refused with `E:P0001:contacts_required` (model it on
      `G-profiles-06`: `t.mkauth`, then the insert as `su`);
    - reactivating a deactivated profile with no contacts row is refused the same way.
-   Map `contacts_required` in `errorKeys` (`src/lib/contracts/result.ts`) if an admin can reach it, which
-   they can by reactivating one of the old profiles.
-5. Run the full check locally (`pnpm db:reset` applies it, and `pnpm db:test` runs the new tests).
-6. Apply it to hosted with the owner's OK (`supabase db push`), then run the query in step 2 again.
+3. Map `contacts_required` in `errorKeys` (`src/lib/contracts/result.ts`). An admin reaches it by
+   reactivating one of the 8 old profiles, and sees the generic error until then.
+4. Run the full check locally (`pnpm db:reset` applies the migration, `pnpm db:test` runs the new tests).
 
 The 8 old profiles stay in the People list with "—" for the phone. Leaving them that way is fine: they are
 deactivated and can't sign in.
