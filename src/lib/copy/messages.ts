@@ -682,6 +682,7 @@ export const messages = {
   "history.change_log_archived": "{admin} archived the group, {time}",
   "history.change_log_restored": "{admin} restored the group, {time}",
   "history.change_log_hidden": "{admin} hid a message, {time}",
+  "history.change_log_erased": "{admin} removed a message's words and file for a legal request, {time}",
   "history.export.button": "Export",
   "history.export.title": "Export {group}",
   "history.export.intro": "This makes a copy of the group's messages that you can save or print.",

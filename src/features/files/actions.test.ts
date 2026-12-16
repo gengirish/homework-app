@@ -194,6 +194,18 @@ test("a path outside the group's folder: the secret key is never used", async ()
   expect(called("admin.created")).toHaveLength(0);
 });
 
+test("another message's kept file: never moved, the secret key is never used", async () => {
+  const result = await actions.sendAttachment({ ...send, path: keptPath(PATH) });
+  expect(result).toEqual({ ok: false, message: t("err.not_available") });
+  expect(called("admin.created")).toHaveLength(0);
+});
+
+test("a retry with the same upload path finds the file already kept and sends once more", async () => {
+  expect((await actions.sendAttachment(send)).ok).toBe(true);
+  expect((await actions.sendAttachment(send)).ok).toBe(true);
+  expect(called("admin.rpc:send_attachment")[1].args.p_path).toBe(keptPath(PATH));
+});
+
 test("a check that fails sends nothing and says why", async () => {
   world.objects[PATH] = { bytes: jpeg({ app1: [exifBlock(tiff({ ifds: [{ entries: [GPS_POINTER] }] }))] }) };
   const result = await actions.sendAttachment(send);

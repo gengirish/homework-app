@@ -22,8 +22,13 @@ describe("inFolder", () => {
     expect(inFolder(`/${NAME}`, "")).toBe(false);
   });
 
-  it("accepts the kept name, so a retry finds the file in place", () => {
-    expect(inFolder(keptPath(`${GROUP}/${NAME}`), GROUP)).toBe(true);
+  it("refuses a kept name: that file is linked to a message and must never be moved", () => {
+    expect(inFolder(keptPath(`${GROUP}/${NAME}`), GROUP)).toBe(false);
+  });
+
+  it("refuses any uuid version but 4", () => {
+    expect(inFolder(`${GROUP}/aaaaaaaa-bbbb-1ccc-8ddd-eeeeeeeeeeee.pdf`, GROUP)).toBe(false);
+    expect(inFolder(`${GROUP}/aaaaaaaa-bbbb-4ccc-cddd-eeeeeeeeeeee.pdf`, GROUP)).toBe(false);
   });
 });
 

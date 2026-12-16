@@ -878,6 +878,7 @@ Screen 9 of 9. Admins read any group, in full, including hidden originals, and e
 | history.change_log_archived | {admin} archived the group, {time} |
 | history.change_log_restored | {admin} restored the group, {time} |
 | history.change_log_hidden | {admin} hid a message, {time} |
+| history.change_log_erased | {admin} removed a message's words and file for a legal request, {time} |
 
 ### 10.2 Export
 

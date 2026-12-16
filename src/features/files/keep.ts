@@ -17,9 +17,12 @@ export function keptPath(path: string): string {
   return path.slice(0, slash) + uuid.join("-") + path.slice(path.lastIndexOf("."));
 }
 
-const UPLOAD_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png)$/;
+// Only the version 4 name prepare_upload makes (gen_random_uuid). Never a kept, version 8 name: that
+// file is already linked to a message, and moving it would take it from that message (C.2-C.4 review).
+// A retry sends the same version 4 path, which keptPath maps to the same kept name.
+const UPLOAD_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(pdf|jpg|png)$/;
 
-/** The same rule as private.path_in_folder: directly inside `folder`, with an upload's name. */
+/** Directly inside `folder`, with a new upload's (version 4) name. */
 export function inFolder(path: string, folder: string): boolean {
   return folder.length > 0 && path.startsWith(`${folder}/`) && UPLOAD_NAME.test(path.slice(folder.length + 1));
 }
