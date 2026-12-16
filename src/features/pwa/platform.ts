@@ -33,3 +33,14 @@ export function splitSteps(text: string): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+
+/** The platform names save_push_subscription stores (pushPlatforms in the push contract). */
+export type DevicePlatform = "android" | "ios" | "desktop" | "other";
+
+/** Which install steps and which blocked-notification steps to show. Phones only say "Android". */
+export function detectDevicePlatform(env: Env): DevicePlatform {
+  if (detectPlatform(env) === "ios") return "ios";
+  if (/Android/.test(env.userAgent)) return "android";
+  if (/Windows NT|Macintosh|X11|CrOS|Linux/.test(env.userAgent)) return "desktop";
+  return "other";
+}

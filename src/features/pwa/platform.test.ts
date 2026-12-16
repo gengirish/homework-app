@@ -39,3 +39,13 @@ describe("isStandalone", () => {
     expect(isStandalone({ navigator: {}, matchMedia: () => { throw new Error("no"); } })).toBe(false);
   });
 });
+
+describe("detectDevicePlatform", () => {
+  it("tells iPhone, Android and desktop apart", async () => {
+    const { detectDevicePlatform } = await import("./platform");
+    expect(detectDevicePlatform({ userAgent: IPHONE })).toBe("ios");
+    expect(detectDevicePlatform({ userAgent: ANDROID, maxTouchPoints: 5 })).toBe("android");
+    expect(detectDevicePlatform({ userAgent: WINDOWS })).toBe("desktop");
+    expect(detectDevicePlatform({ userAgent: "curl/8" })).toBe("other");
+  });
+});

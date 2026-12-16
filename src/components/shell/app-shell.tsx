@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
+import { ResyncPushSubscription } from "@/features/push";
 import { homePath, type Account, type Role } from "@/lib/auth/session";
 import { t } from "@/lib/copy";
 
@@ -10,11 +11,13 @@ import { APP_NAME } from "./app-name";
 import { Nav, type NavItem } from "./nav";
 
 // Add an item when its screen is built, so that the menu never leads nowhere.
-const chat: NavItem[] = [{ href: "/chat", label: t("groups.title"), icon: "chat" }];
+const alerts: NavItem = { href: "/notifications", label: t("groups.menu.notifications"), icon: "bell" };
+const chat: NavItem[] = [{ href: "/chat", label: t("groups.title"), icon: "chat" }, alerts];
 const navItems: Record<Role, NavItem[]> = {
   admin: [
     { href: "/admin/people", label: t("people.title"), icon: "users" },
     { href: "/admin/groups", label: t("agroups.title"), icon: "chat" },
+    alerts,
   ],
   teacher: chat,
   student: chat,
@@ -54,6 +57,7 @@ export function AppShell({ account, children }: { account: Account; children: Re
         </div>
       </header>
       <Nav items={navItems[account.role]} />
+      <ResyncPushSubscription />
       <main id="content" className="app-main" tabIndex={-1}>
         {children}
       </main>

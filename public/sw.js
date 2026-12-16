@@ -4,11 +4,14 @@
  * almost nothing: the one offline page, and public build files (an allow-list below). It never stores a
  * page, a data payload, an API answer, a Supabase request or a file link. Anything else is left alone:
  * no respondWith, so the browser handles it as if this worker did not exist.
+ * It also shows push notifications (C.3): the title and body come from the server exactly as sent, because
+ * the database has already left out phones, emails and links. The worker adds no message text of its own,
+ * and keeps in a notification only the group id (design.md 9.4).
  * To change what may be stored, change ALLOWED_PREFIXES and update src/features/pwa/service-worker.test.ts.
  */
 "use strict";
 
-const VERSION = "v2";
+const VERSION = "v3";
 const OFFLINE_CACHE = "hw-offline-" + VERSION;
 const STATIC_CACHE = "hw-static-" + VERSION;
 // Under /icons/ so the proxy lets it through without a session (see the matcher in src/proxy.ts).
@@ -94,4 +97,98 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (isAllowedAsset(url)) event.respondWith(staticAsset(request));
+});
+
+// Push (design.md 9 and 14) -------------------------------------------------------------------------------
+
+const GROUP_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const APP_NAME = "ClassChat"; // the app's own name, shown only if a push arrives with no readable title
+
+/** The payload of one push, or null when it is not the JSON we send. Never throws. */
+function readPayload(event) {
+  try {
+    const data = event.data ? event.data.json() : null;
+    if (!data || typeof data !== "object") return null;
+    return {
+      title: typeof data.title === "string" ? data.title.slice(0, 200) : "",
+      body: typeof data.body === "string" ? data.body.slice(0, 200) : "",
+      groupId: typeof data.groupId === "string" && GROUP_ID.test(data.groupId) ? data.groupId.toLowerCase() : null,
+      unread: Number.isInteger(data.unread) && data.unread >= 0 ? data.unread : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function showBadge(unread) {
+  // Installed iPhone app (iOS 16.4+) and installed desktop app. Android's launcher shows its own dot.
+  try {
+    const nav = self.navigator;
+    if (!nav) return;
+    if (unread > 0 && nav.setAppBadge) await nav.setAppBadge(unread);
+    else if (unread === 0 && nav.clearAppBadge) await nav.clearAppBadge();
+  } catch {
+    /* A badge is a nicety; the notification matters more. */
+  }
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    (async () => {
+      const payload = readPayload(event);
+      // Every push must show a notification: iOS cancels the subscription of a site that does not.
+      const options = {
+        body: payload ? payload.body : "",
+        icon: "/icons/icon-192.png",
+      };
+      if (payload && payload.groupId) {
+        // One notification per group: a new message replaces the last one (R11.9). renotify needs a tag:
+        // without one the browser refuses to show anything.
+        options.tag = "group-" + payload.groupId;
+        options.renotify = true;
+        options.data = { groupId: payload.groupId };
+      }
+      await self.registration.showNotification(payload && payload.title ? payload.title : APP_NAME, options);
+      if (payload && payload.unread !== null) await showBadge(payload.unread);
+    })(),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const groupId = event.notification.data && event.notification.data.groupId;
+  const path = typeof groupId === "string" && GROUP_ID.test(groupId) ? "/chat/" + groupId.toLowerCase() : "/chat";
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.find((w) => {
+        try {
+          return new URL(w.url).origin === self.location.origin;
+        } catch {
+          return false;
+        }
+      });
+      if (open) {
+        try {
+          await open.focus();
+          if (open.navigate) await open.navigate(path);
+          return;
+        } catch {
+          /* fall through and open a new window */
+        }
+      }
+      await self.clients.openWindow(path);
+    })(),
+  );
+});
+
+// Chrome fires this rarely and Safari never does. The page asks again whenever it opens, so this only
+// tells an open page to save the new subscription (the worker has no session to save it with).
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of windows) w.postMessage({ type: "push-subscription-changed" });
+    })(),
+  );
 });
