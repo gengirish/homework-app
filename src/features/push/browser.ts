@@ -132,20 +132,25 @@ export async function resyncSubscription({ again = false }: { again?: boolean } 
 }
 
 /**
- * Sign-out and "turn off" (R1.9, R11.14): delete the server's row for this device first, then stop the
- * browser's subscription, then clear the icon badge. Each step is tried even if the one before failed,
+ * Sign-out and "turn off" (R1.9, R11.14): close the previews already shown, delete the server's row for
+ * this device, then stop the browser's subscription, then clear the icon badge. Each step is tried even if the one before failed,
  * and it never throws, so signing out is never blocked. A row left behind gets a 404 or 410 from the
  * push service and is removed then.
  */
 export async function forgetThisDevice(): Promise<void> {
   let sub: PushSubscription | null = null;
+  let reg: ServiceWorkerRegistration | undefined;
   try {
-    if ("serviceWorker" in navigator && "PushManager" in window) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      sub = (await reg?.pushManager.getSubscription()) ?? null;
-    }
+    if ("serviceWorker" in navigator) reg = await navigator.serviceWorker.getRegistration();
+    if (reg && "PushManager" in window) sub = (await reg.pushManager.getSubscription()) ?? null;
   } catch {
     sub = null;
+  }
+  // Previews already in the tray hold group names and first lines: the next person must not read them.
+  try {
+    for (const shown of (await reg?.getNotifications?.()) ?? []) shown.close();
+  } catch {
+    /* keep going */
   }
   if (sub) {
     try {

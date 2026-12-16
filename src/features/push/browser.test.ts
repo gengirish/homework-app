@@ -35,7 +35,10 @@ function fakeSub() {
 let existing: ReturnType<typeof fakeSub>["sub"] | null;
 const subscribe = vi.fn();
 const requestPermission = vi.fn();
-let registration: { pushManager: { getSubscription: () => Promise<unknown>; subscribe: typeof subscribe } };
+let registration: {
+  pushManager: { getSubscription: () => Promise<unknown>; subscribe: typeof subscribe };
+  getNotifications?: () => Promise<{ close: () => void }[]>;
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -200,6 +203,14 @@ describe("forgetThisDevice", () => {
     Object.defineProperty(navigator, "clearAppBadge", { configurable: true, value: clear });
     await expect(forgetThisDevice()).resolves.toBeUndefined();
     expect(calls).toEqual(["unsubscribe", "clearBadge"]);
+  });
+  it("closes the previews already shown, so the next person can't read them (rule 1, R1.9)", async () => {
+    const { sub } = fakeSub();
+    existing = sub;
+    const shown = [{ close: vi.fn() }, { close: vi.fn() }];
+    registration.getNotifications = async () => shown;
+    await forgetThisDevice();
+    for (const n of shown) expect(n.close).toHaveBeenCalled();
   });
   it("clears the badge even when this device has no subscription", async () => {
     const clear = vi.fn(async () => {});

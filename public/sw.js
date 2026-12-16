@@ -140,11 +140,12 @@ self.addEventListener("push", (event) => {
       const options = {
         body: payload ? payload.body : "",
         icon: "/icons/icon-192.png",
-        renotify: true,
       };
       if (payload && payload.groupId) {
-        // One notification per group: a new message replaces the last one (R11.9).
+        // One notification per group: a new message replaces the last one (R11.9). renotify needs a tag:
+        // without one the browser refuses to show anything.
         options.tag = "group-" + payload.groupId;
+        options.renotify = true;
         options.data = { groupId: payload.groupId };
       }
       await self.registration.showNotification(payload && payload.title ? payload.title : APP_NAME, options);

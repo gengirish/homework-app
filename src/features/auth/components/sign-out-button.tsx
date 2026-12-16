@@ -17,10 +17,11 @@ async function signOutHere() {
   await signOut();
 }
 
-export function SignOutButton() {
+/** In the app header by default; the paused-account page shows it as a full button. */
+export function SignOutButton({ variant = "quiet" }: { variant?: "quiet" | "secondary" }) {
   return (
     <form action={signOutHere} className="inline">
-      <SubmitButton variant="quiet" small>
+      <SubmitButton variant={variant} small={variant === "quiet"}>
         {t("common.sign_out")}
       </SubmitButton>
     </form>

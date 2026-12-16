@@ -70,6 +70,13 @@ describe("push", () => {
     expect(options.renotify).toBe(true);
   });
 
+  it("without a group id: still shows something, with no tag and no renotify (which needs a tag)", async () => {
+    await push(w, { title: "x", body: "y" });
+    const [, options] = w.showNotification.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(options.tag).toBeUndefined();
+    expect(options.renotify).toBeUndefined();
+  });
+
   it("accepts what the sender's contract produces", async () => {
     await push(w, pushPayload.parse(payload));
     expect(w.showNotification).toHaveBeenCalledTimes(1);
