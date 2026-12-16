@@ -5,6 +5,8 @@ const rpc = vi.fn();
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc }) }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => <a>{children}</a> }));
 vi.mock("@/features/files/actions", () => ({ openFile: vi.fn(), sendAttachment: vi.fn(), requestUpload: vi.fn() }));
+const setBadge = vi.fn();
+vi.mock("@/features/push", () => ({ setBadge }));
 
 const { readMessages, readPeople, readMyGroups, markRead } = await import("./api");
 const { MessageList } = await import("./components/message-list");
@@ -83,6 +85,12 @@ test("the three reads send only the group, the times and the limit", async () =>
   expect(rpc).toHaveBeenLastCalledWith("my_groups");
   await markRead(GROUP, MESSAGE);
   expect(rpc).toHaveBeenLastCalledWith("mark_read", { p_group_id: GROUP, p_message_id: MESSAGE });
+});
+
+test("mark_read's unread total goes to the app icon badge (R4.9)", async () => {
+  rpc.mockResolvedValueOnce({ data: 4, error: null });
+  expect(await markRead(GROUP, MESSAGE)).toEqual({ ok: true, data: undefined });
+  expect(setBadge).toHaveBeenLastCalledWith(4);
 });
 
 test("not_found from the database is a kind the screen can act on, with no message kept", async () => {

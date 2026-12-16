@@ -11,6 +11,8 @@ import {
 } from "@/lib/contracts/messages";
 import { createClient } from "@/lib/supabase/client";
 
+import { setBadge } from "@/features/push";
+
 import { classifyFailure, type ReadFailure } from "./model";
 
 /**
@@ -70,10 +72,13 @@ export function markRead(groupId: string, messageId: string): Promise<Read<undef
   return guarded(async () => {
     const input = markReadForm.safeParse({ groupId, messageId });
     if (!input.success) return { ok: false, kind: "failed" };
-    const { error } = await createClient().rpc("mark_read", {
+    const { data, error } = await createClient().rpc("mark_read", {
       p_group_id: input.data.groupId,
       p_message_id: input.data.messageId,
     });
-    return error ? fail(error) : { ok: true, data: undefined };
+    if (error) return fail(error);
+    // mark_read returns the person's unread total across their groups: the app icon shows it (R4.9).
+    if (typeof data === "number") void setBadge(data);
+    return { ok: true, data: undefined };
   });
 }
