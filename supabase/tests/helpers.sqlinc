@@ -144,7 +144,11 @@ begin
       get diagnostics v_n = row_count;
     end if;
     perform t.back();
+    -- Run the deferred checks now, so this step's result includes them, then defer again: the mode lasts
+    -- for the whole transaction, and a real request starts with every deferrable check deferred (they all
+    -- are initially deferred). Left immediate, has_contacts fires before create_user_records adds the contacts row.
     execute 'set constraints all immediate';
+    execute 'set constraints all deferred';
     v_res := v_n::text;
     if v_chk is not null then
       execute v_chk into v_c;
@@ -265,7 +269,9 @@ begin
       execute v_q; get diagnostics v_n = row_count;
     end if;
     perform t.back();
+    -- As in t.exec: run the deferred checks, then defer again as a fresh transaction would.
     execute 'set constraints all immediate';
+    execute 'set constraints all deferred';
     return v_n::text;
   exception when others then
     get stacked diagnostics v_st = returned_sqlstate, v_msg = message_text;

@@ -595,6 +595,7 @@ Screen 6 of 9. Create, edit, reset password, suspend, link parent. Leads and coo
 | people.deactivate.err_self | You cannot deactivate your own account. |
 | people.deactivate.note | Nothing is deleted. You can switch the account back on later if you need to. |
 | people.status.label | Status |
+| people.status.err_no_contacts | This account has no phone number on file, so it cannot be switched back on. Make a new account for this person instead. |
 
 ### 7.6 Make or remove an admin (leads only)
 

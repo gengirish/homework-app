@@ -33,6 +33,7 @@ export const errorKeys = {
   cache_time: "file.err_upload_failed",
   login_change_refused: "err.generic",
   password_change_refused: "err.generic",
+  contacts_required: "people.status.err_no_contacts",
 } as const satisfies Record<string, MessageKey>;
 
 export type ErrorCode = keyof typeof errorKeys;

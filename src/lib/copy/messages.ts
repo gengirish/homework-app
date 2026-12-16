@@ -468,6 +468,7 @@ export const messages = {
   "people.deactivate.err_self": "You cannot deactivate your own account.",
   "people.deactivate.note": "Nothing is deleted. You can switch the account back on later if you need to.",
   "people.status.label": "Status",
+  "people.status.err_no_contacts": "This account has no phone number on file, so it cannot be switched back on. Make a new account for this person instead.",
   "people.admin.make_button": "Make admin",
   "people.admin.make_title": "Make {name} an admin?",
   "people.admin.make_body": "Admins can see every group, every phone number and every email, and can remove messages. Only do this for people you trust with that.",
