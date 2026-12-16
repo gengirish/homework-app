@@ -5,10 +5,10 @@ import { RegisterServiceWorker } from "@/features/pwa/register-service-worker";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Homework App",
-  description: "Homework, submissions and results for one school",
+  title: "Class Notes",
+  description: "Group messages for your classes",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Homework" },
+  appleWebApp: { capable: true, title: "Class Notes" },
 };
 
 // The --accent token in components.css.
