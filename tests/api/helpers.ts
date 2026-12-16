@@ -1,4 +1,5 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
+import { expect } from "vitest";
 
 process.loadEnvFile(".env.local");
 
@@ -88,12 +89,35 @@ export async function rest(path: string, token = publishableKey, init: RequestIn
   return { status: response.status, text: await response.text() };
 }
 
-let counter = Math.floor(Date.now() / 1000) % 100000;
+/**
+ * Each test file makes people only from its own block of 1,000 login numbers (+44 7700 9B1000 + n for block B),
+ * so two files can never pick the same one. A new test file that makes people needs a block here.
+ * These numbers stay clear of the seeded cast (+44 7700 900xxx) and the browser tests (+44 7700 900200 to 900999).
+ */
+const numberBlocks: Record<string, number> = {
+  "auth.test.ts": 1,
+  "realtime.test.ts": 2,
+  "leaks.test.ts": 3,
+  "storage.test.ts": 4,
+  "config.test.ts": 5,
+};
+const madeInFile = new Map<string, number>();
+
+/** The next unused login number for the test file that is running. Throws when the file has no block or has used it up. */
+function nextPhone() {
+  const testPath = expect.getState().testPath ?? "";
+  const file = testPath.split(/[\\/]/).pop() ?? "";
+  const block = numberBlocks[file];
+  if (block === undefined) throw new Error(`Give ${file || "this test file"} a block of login numbers in tests/api/helpers.ts`);
+  const n = madeInFile.get(file) ?? 0;
+  if (n >= 1000) throw new Error(`${file} has used all 1,000 of its login numbers`);
+  madeInFile.set(file, n + 1);
+  return `+4477009${10000 + block * 1000 + n}`;
+}
 
 /** Makes a new invented person through the same two steps the app's accounts module uses, and returns their login. */
 export async function makePerson(role: "student" | "teacher" | "parent", name: string, lead: string = people.lead.id) {
-  counter += 1;
-  const phone = `+4477009${String(10000 + (counter % 90000)).padStart(5, "0")}`.slice(0, 13);
+  const phone = nextPhone();
   const email = `${phone.slice(1)}@${loginDomain}`;
   const made = await server.auth.admin.createUser({ email, password, email_confirm: true });
   if (made.error) throw made.error;
@@ -119,8 +143,7 @@ export async function makePerson(role: "student" | "teacher" | "parent", name: s
 /** Makes a group as the lead and adds the people. Returns the group id. */
 export async function makeGroup(name: string, members: string[]) {
   const lead = await signIn(people.lead);
-  counter += 1;
-  const created = await lead.client.rpc("create_group", { p_name: `${name} ${counter}`, p_subject_id: subjectPhysics, p_class_id: classYear10 });
+  const created = await lead.client.rpc("create_group", { p_name: `${name} ${crypto.randomUUID().slice(0, 8)}`,p_subject_id: subjectPhysics, p_class_id: classYear10 });
   if (created.error) throw created.error;
   const groupId = created.data as string;
   if (members.length) {
