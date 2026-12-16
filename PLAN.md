@@ -140,7 +140,7 @@ Teachers, students and parents share one area, `app/chat`: a list of their group
 
 **Times:** stored as `timestamptz` and shown in the viewer's own device time zone (M13).
 
-**Environment variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `APP_URL`, `LOGIN_EMAIL_DOMAIN` (a subdomain the client owns with no mail records, for the internal login addresses), and `CRON_SECRET` if `pg_cron` has to call the push retry route because the Vercel plan won't run a one-minute schedule.
+**Environment variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `APP_URL`, `LOGIN_EMAIL_DOMAIN` (a subdomain with no mail records, under the client's domain or the new one chosen in M16, for the internal login addresses), and `CRON_SECRET` if `pg_cron` has to call the push retry route because the Vercel plan won't run a one-minute schedule.
 
 ---
 
@@ -268,7 +268,7 @@ push notification to anyone's real phone except the test phones I name. Stop at 
 
 | ID | Task | Who | Done when |
 |---|---|---|---|
-| D.1 | Production Supabase and Vercel in the agreed owner's accounts (M16), VAPID keys, backups, rollback plan | `vercel:deployment-expert` drafts, lead runs, **you approve** | A backup restore has been tested |
+| D.1 | Production in the project owner's accounts (M16): a dedicated Supabase Pro project and a Vercel project, the client's subdomain pointed at it, VAPID keys, backups, rollback plan | `vercel:deployment-expert` drafts, lead runs, **you approve** | A backup restore has been tested |
 | D.2 | Production deploy and smoke test with test accounts, then remove the test data | Lead, **you approve** | Full loop works |
 | D.3 | One-page guides: coordinator (people, groups, reset, moderation) and family (install, allow notifications, sign in) | Builder | Each fits on a phone screen with pictures |
 | D.4 | Coordinators enter the people and groups for the pilot | **Client** | Pilot groups exist |

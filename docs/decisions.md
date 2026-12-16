@@ -39,9 +39,9 @@
 | M13 | Times are shown in each viewer's own device time zone (replaces "always India time") | Low |
 | M14 | Teachers, students and parents use the same screens; admins have their own area and can open any group | Low |
 | M15 | Admins post in a group like anyone else, labelled Admin. There is no way to post to many groups at once | Low |
-| M16 | **Proposed, not yet accepted** (was D12). The client owns the Supabase, Vercel and GitHub accounts and all the data, and gives the project owner admin access. Production goes in those accounts at phase D | **High:** moving live accounts |
+| M16 | **Changed by the owner's team on 15 Dec 2026** (quotation call); offered to the client in the quotation, settled when they sign it. **We host and run the app.** Production goes in accounts the project owner controls, not the client's: its own dedicated Supabase project on the Pro plan, sized for peak load, and a Vercel project on the owner's team. The client pays a fixed monthly charge (₹5,999 in the quotation) for hosting, database, storage and upkeep; the quotation says it depends on actual usage and may be revised. The client gives us a subdomain of their own domain (such as `chat.` plus their domain), which we recommend, or chooses a new domain. Our own worst-case cost is about US$35 a month (Supabase Pro $25 plus a share of Vercel Pro), so price any later change from that. Client-facing documents name no providers and never mention free plans; they say "pilot" and "production". **Not settled:** who holds the GitHub repository, and what happens to the data and the accounts if the client stops paying. Replaces the earlier proposal (was D12) that the client owns the accounts | **High:** moving live accounts |
 | M17 | **Ask the client.** Numbers at launch and by March: students, parents, teachers, groups. Until then, plan for 400 students, 500 parents, 40 teachers and 500 groups | Low: sizing only |
-| M18 | The homework app's phases 2–5 stop. Its code stays in git (tag `homework-phase-2`); phase B removes the homework tables and screens. Hosting runs on the free plans until the client approves costs | Low |
+| M18 | The homework app's phases 2–5 stop. Its code stays in git (tag `homework-phase-2`); phase B removes the homework tables and screens. The pilot site runs on the free plans until the client signs the quotation; production then moves to the paid plans in M16 | Low |
 
 ## How M1 is built (task B.1, checked 15 Dec 2026)
 
@@ -51,7 +51,7 @@ Supabase's own phone-and-password sign-in refuses with `phone_provider_disabled`
 
 ## Superseded on 15 Dec 2026
 
-D1 (email login) → M1. D2 (teachers make groups) → M4. D3 (marks) and D4 (teacher transfer) → no longer apply. D5 (retention) → M11. D6 and D7 (WhatsApp, Meta) → dropped by M12. D8 → M17. D9 (domain and billing) still open, now under M16. D10 (APK) → the client decided on the web app first. D11 (Resend email) → dropped: no email is sent. D12 → M16.
+D1 (email login) → M1. D2 (teachers make groups) → M4. D3 (marks) and D4 (teacher transfer) → no longer apply. D5 (retention) → M11. D6 and D7 (WhatsApp, Meta) → dropped by M12. D8 → M17. D9 (domain and billing) → M16: we host and bill monthly, on the client's subdomain. D10 (APK) → the client decided on the web app first. D11 (Resend email) → dropped: no email is sent. D12 → M16.
 
 Choices C1–C47 in `.kiro/specs/homework-app/design.md` were for the homework app. Phase A rewrites the specs; carry over only those that still apply.
 
