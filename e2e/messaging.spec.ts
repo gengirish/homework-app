@@ -202,7 +202,7 @@ test("the whole messaging loop: group, PDF, hide, remove, archive, restore", asy
 test("an admin reads notification health in their own days, with no contact details (R11.16, MC41)", async ({ page }) => {
   await signIn(page, seeded.lead);
   await page.goto("/admin/moderation");
-  await page.getByRole("link", { name: "Notifications" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Notifications" }).click();
   await expect(page.getByRole("heading", { name: "Notification health" })).toBeVisible();
   // The page puts the browser's own zone into the address, so the days are the admin's days.
   const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
