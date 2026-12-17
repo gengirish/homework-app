@@ -7,7 +7,11 @@ const readEnv = vi.fn();
 const readDeviceState = vi.fn();
 const turnOnNotifications = vi.fn();
 const forgetThisDevice = vi.fn();
+const currentEndpoint = vi.fn();
+const sendTestPush = vi.fn();
+vi.mock("../actions", () => ({ sendTestPush: (i: unknown) => sendTestPush(i) }));
 vi.mock("../browser", () => ({
+  currentEndpoint: () => currentEndpoint(),
   readEnv: () => readEnv(),
   readDeviceState: (e: unknown) => readDeviceState(e),
   turnOnNotifications: () => turnOnNotifications(),
@@ -137,4 +141,63 @@ test.each(["unsupported", "unavailable"])("%s browser or build: says so, no butt
   expect(await screen.findByText(t("notify.err_unsupported"))).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.getByRole("link", { name: t("notify.later") })).toBeTruthy();
+});
+
+const testButton = () => screen.findByRole("button", { name: t("notify.test_button") });
+
+test("the test button appears only when this device is subscribed", async () => {
+  setup("off");
+  await allowButton();
+  expect(screen.queryByRole("button", { name: t("notify.test_button") })).toBeNull();
+  cleanup();
+  setup("on");
+  expect(await testButton()).toBeTruthy();
+});
+
+test.each([
+  ["no_device", "notify.test_no_device"],
+  ["rate_limited", "notify.test_too_many"],
+  ["no_answer", "notify.test_no_answer"],
+  ["not_configured", "notify.test_not_configured"],
+  ["failed", "err.generic"],
+] as const)("test outcome %s shows its text", async (outcome, key) => {
+  currentEndpoint.mockResolvedValue("https://push.example.com/x");
+  sendTestPush.mockResolvedValue({ ok: true, data: { outcome } });
+  setup("on");
+  fireEvent.click(await testButton());
+  expect(await screen.findByText(t(key))).toBeTruthy();
+  expect(sendTestPush).toHaveBeenCalledWith({ endpoint: "https://push.example.com/x" });
+});
+
+test("a sent test shows the sent text and the not-received hint, and disables the button while sending", async () => {
+  currentEndpoint.mockResolvedValue("https://push.example.com/x");
+  let finish: (v: unknown) => void = () => {};
+  sendTestPush.mockReturnValue(new Promise((r) => (finish = r)));
+  setup("on");
+  fireEvent.click(await testButton());
+  expect(await screen.findByText(t("notify.test_sending"))).toBeTruthy();
+  expect((screen.getByRole("button", { name: t("notify.test_button") }) as HTMLButtonElement).disabled).toBe(true);
+  finish({ ok: true, data: { outcome: "sent" } });
+  expect(await screen.findByText(t("notify.test_sent"))).toBeTruthy();
+  expect(screen.getByText(t("notify.test_not_received"))).toBeTruthy();
+});
+
+test("no subscription on this device: says so without calling the server; a thrown error says generic", async () => {
+  currentEndpoint.mockResolvedValue(null);
+  setup("on");
+  fireEvent.click(await testButton());
+  expect(await screen.findByText(t("notify.test_no_device"))).toBeTruthy();
+  expect(sendTestPush).not.toHaveBeenCalled();
+  currentEndpoint.mockResolvedValue("https://push.example.com/x");
+  sendTestPush.mockRejectedValue(new Error("boom"));
+  fireEvent.click(screen.getByRole("button", { name: t("notify.test_button") }));
+  expect(await screen.findByText(t("err.generic"))).toBeTruthy();
+});
+
+test("first sign-in shows the continue link and the note", async () => {
+  readEnv.mockReturnValue({ platform: "android", standalone: false });
+  readDeviceState.mockResolvedValue("off");
+  render(<NotificationsPanel homeHref="/chat" first />);
+  expect((await screen.findByRole("link", { name: t("notify.first_continue") })).getAttribute("href")).toBe("/chat");
+  expect(screen.getByText(t("install.skip_note"))).toBeTruthy();
 });

@@ -13,9 +13,12 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
+const sendTestPushFor = vi.fn();
+vi.mock("@/features/push/server/test-push", () => ({ sendTestPushFor: (...a: unknown[]) => sendTestPushFor(...a) }));
+
 const { requireRole } = await import("@/lib/auth/session");
 const { createClient } = await import("@/lib/supabase/server");
-const { savePushSubscription, deletePushSubscription } = await import("./actions");
+const { savePushSubscription, deletePushSubscription, sendTestPush } = await import("./actions");
 
 const good = {
   endpoint: "https://fcm.googleapis.com/fcm/send/abc",
@@ -83,4 +86,19 @@ test("both stop when the person may not act (the guard redirects by throwing)", 
   await expect(savePushSubscription(good)).rejects.toThrow("NEXT_REDIRECT");
   await expect(deletePushSubscription({ endpoint: good.endpoint })).rejects.toThrow("NEXT_REDIRECT");
   expect(createClient).not.toHaveBeenCalled();
+});
+
+test("sendTestPush refuses bad input without sending anything", async () => {
+  for (const bad of [null, {}, { endpoint: "http://insecure.example.com/x" }, { endpoint: 5 }]) {
+    expect((await sendTestPush(bad)).ok).toBe(false);
+  }
+  expect(sendTestPushFor).not.toHaveBeenCalled();
+});
+
+test("sendTestPush uses the verified account, never a user id from the browser", async () => {
+  sendTestPushFor.mockResolvedValue("sent");
+  const result = await sendTestPush({ endpoint: good.endpoint, userId: "someone-else", user_id: "someone-else" });
+  expect(result).toEqual({ ok: true, data: { outcome: "sent" } });
+  expect(sendTestPushFor).toHaveBeenCalledWith("x", good.endpoint);
+  expect(JSON.stringify(result)).not.toContain(good.endpoint);
 });

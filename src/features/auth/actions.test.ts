@@ -13,6 +13,10 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+const cookieSet = vi.fn();
+const cookieHas = vi.fn();
+vi.mock("next/headers", () => ({ cookies: async () => ({ set: cookieSet, has: cookieHas }) }));
+
 const requireRole = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
   homePath: { admin: "/admin", teacher: "/chat", student: "/chat", parent: "/chat" },
@@ -74,6 +78,7 @@ beforeEach(() => {
   rpc.mockResolvedValue({ data: false, error: null });
   signInWithPassword.mockResolvedValue({ data: { session: { access_token: "token" } }, error: null });
   readAccountWithToken.mockResolvedValue(account());
+  cookieHas.mockReturnValue(true);
 });
 
 describe("signIn", () => {
@@ -122,6 +127,37 @@ describe("signIn", () => {
     const result = await signIn(null, login());
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining("could not sign you in") });
     expect(readAccountWithToken).not.toHaveBeenCalled();
+  });
+
+  it("sends a first-time member to the notifications screen and sets the cookie once", async () => {
+    cookieHas.mockReturnValue(false);
+    for (const role of ["teacher", "student", "parent"]) {
+      cookieSet.mockClear();
+      readAccountWithToken.mockResolvedValue(account({ role }));
+      expect(await redirectedTo(signIn(null, login()))).toBe("/notifications?first=1");
+      expect(cookieSet).toHaveBeenCalledWith(
+        "cc_onboarded",
+        "1",
+        expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 400 * 24 * 60 * 60 }),
+      );
+    }
+  });
+
+  it("sends a returning member home, honours a safe next, and never sends an admin to the screen", async () => {
+    expect(await redirectedTo(signIn(null, login()))).toBe("/chat");
+    expect(cookieSet).not.toHaveBeenCalled();
+    cookieHas.mockReturnValue(false);
+    expect(await redirectedTo(signIn(null, login({ next: "/chat/abc" })))).toBe("/chat/abc");
+    readAccountWithToken.mockResolvedValue(account({ role: "admin" }));
+    expect(await redirectedTo(signIn(null, login()))).toBe("/admin");
+    expect(cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("still sends a paused first-time account to the paused page", async () => {
+    cookieHas.mockReturnValue(false);
+    readAccountWithToken.mockResolvedValue(account({ status: "suspended" }));
+    expect(await redirectedTo(signIn(null, login()))).toBe("/account-paused");
+    expect(cookieSet).not.toHaveBeenCalled();
   });
 
   it("opens the person's home, or a safe ?next= path", async () => {

@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { homePath, requireRole } from "@/lib/auth/session";
@@ -18,6 +19,7 @@ import { readAccountWithToken } from "./read-account";
 import { safeNextPath } from "./safe-next";
 import { changeOwnPassword } from "./set-password";
 
+const ONBOARDED_COOKIE = "cc_onboarded";
 const credentialsError = () => failed(t("signin.err.credentials"));
 const genericError = () => failed(t("signin.err.generic"));
 
@@ -67,7 +69,22 @@ export async function signIn(_: ActionState, form: FormData): Promise<ActionResu
   }
 
   if (account.status !== "active") redirect("/account-paused");
-  redirect(safeNextPath(form.get("next")) ?? homePath[account.role]);
+  const next = safeNextPath(form.get("next"));
+  if (!next && account.role !== "admin") {
+    // First sign-in on this device: show the notifications screen once, whatever the person taps there (R12.2, MC48).
+    const jar = await cookies();
+    if (!jar.has(ONBOARDED_COOKIE)) {
+      jar.set(ONBOARDED_COOKIE, "1", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 400 * 24 * 60 * 60,
+      });
+      redirect("/notifications?first=1");
+    }
+  }
+  redirect(next ?? homePath[account.role]);
 }
 
 const fieldError = (field: string, message: string) => ({ ok: false as const, message, fields: { [field]: message } });

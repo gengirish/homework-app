@@ -6,9 +6,11 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Alert, Loading } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icon";
 import type { DevicePlatform } from "@/features/pwa/platform";
+import type { TestPushOutcome } from "@/lib/contracts/push";
 import { t, type MessageKey } from "@/lib/copy";
 
-import { forgetThisDevice, readDeviceState, readEnv, turnOnNotifications, type DeviceState } from "../browser";
+import { sendTestPush } from "../actions";
+import { currentEndpoint, forgetThisDevice, readDeviceState, readEnv, turnOnNotifications, type DeviceState } from "../browser";
 
 type View = "checking" | DeviceState | "asking" | "failed" | "offline";
 
@@ -46,7 +48,80 @@ const iphoneInstall: MessageKey[] = [
  * is asked from the tap on "Allow notifications", never before (R11.1). iPhone in Safari gets the
  * home-screen steps and no button (R11.11). Every refusal explains how to carry on (R11.12).
  */
-export function NotificationsPanel({ homeHref }: { homeHref: string }) {
+function TestButton() {
+  const [state, setState] = useState<{ kind: "idle" | "sending" } | { kind: "done"; text: string; hint?: boolean; bad: boolean }>({
+    kind: "idle",
+  });
+
+  const outcomeText: Record<TestPushOutcome, MessageKey> = {
+    sent: "notify.test_sent",
+    no_device: "notify.test_no_device",
+    rate_limited: "notify.test_too_many",
+    no_answer: "notify.test_no_answer",
+    not_configured: "notify.test_not_configured",
+    failed: "err.generic",
+  };
+
+  async function send() {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setState({ kind: "done", text: t("err.offline"), bad: true });
+      return;
+    }
+    setState({ kind: "sending" });
+    try {
+      const endpoint = await currentEndpoint();
+      if (!endpoint) {
+        setState({ kind: "done", text: t("notify.test_no_device"), bad: true });
+        return;
+      }
+      const result = await sendTestPush({ endpoint });
+      if (!result.ok) {
+        setState({ kind: "done", text: t("err.generic"), bad: true });
+        return;
+      }
+      const outcome = result.data.outcome;
+      setState({ kind: "done", text: t(outcomeText[outcome]), hint: outcome === "sent", bad: outcome !== "sent" });
+    } catch {
+      setState({ kind: "done", text: t("err.generic"), bad: true });
+    }
+  }
+
+  const sending = state.kind === "sending";
+  return (
+    <>
+      <div className="actions">
+        <Button variant="secondary" onClick={send} disabled={sending}>
+          {t("notify.test_button")}
+        </Button>
+      </div>
+      <div role="status" aria-live="polite">
+        {sending && <p>{t("notify.test_sending")}</p>}
+        {state.kind === "done" && (
+          <Alert tone={state.bad ? "bad" : "ok"}>
+            <p>{state.text}</p>
+            {state.hint && <p className="muted">{t("notify.test_not_received")}</p>}
+          </Alert>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function NotificationsPanel({ homeHref, first = false }: { homeHref: string; first?: boolean }) {
+  return (
+    <>
+      <PanelBody homeHref={homeHref} />
+      {first && (
+        <div className="actions">
+          <ButtonLink href={homeHref}>{t("notify.first_continue")}</ButtonLink>
+          <p className="muted">{t("install.skip_note")}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PanelBody({ homeHref }: { homeHref: string }) {
   const [view, setView] = useState<View>("checking");
   const [platform, setPlatform] = useState<DevicePlatform>("other");
   const [standalone, setStandalone] = useState(false);
@@ -177,6 +252,7 @@ export function NotificationsPanel({ homeHref }: { homeHref: string }) {
         </Alert>
         <p className="muted">{t("notify.status_on")}</p>
         <p className="muted">{t("install.shared_phone_note")}</p>
+        <TestButton />
         <div className="actions">
           <ButtonLink href={homeHref}>{t("common.back")}</ButtonLink>
           <Button variant="secondary" onClick={turnOff}>
