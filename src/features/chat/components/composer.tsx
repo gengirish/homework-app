@@ -27,11 +27,13 @@ const accepts = "image/jpeg,image/png,image/heic,image/heif,application/pdf,.jpg
  */
 export function Composer({ groupId, onSent }: { groupId: string; onSent: () => void }) {
   const [text, setText] = useState("");
-  const [file, setFile] = useState<{ prepared: Prepared; label: string } | null>(null);
+  const [file, setFile] = useState<{ prepared: Prepared; label: string; name: string } | null>(null);
   const [stage, setStage] = useState<Stage>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [percent, setPercent] = useState(0);
   const keeper = useRef(clientIdKeeper());
-  const cancelled = useRef(false);
+  const aborter = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const busy = stage !== "idle";
@@ -43,6 +45,7 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
     keeper.current.reset();
     setText(value);
     setError(null);
+    setNotice(null);
   };
 
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -51,12 +54,13 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
     if (!chosen) return;
     keeper.current.reset();
     setError(null);
+    setNotice(null);
     setStage("preparing");
     const result = await prepareFile(chosen);
     setStage("idle");
     if (!result.ok) return setError(result.message);
     const kind = result.data.mime === "application/pdf" ? t("file.pdf_label") : t("file.photo_label");
-    setFile({ prepared: result.data, label: `${kind}, ${t("file.size_mb", { size: sizeMb(result.data.blob.size) })}` });
+    setFile({ prepared: result.data, label: `${kind}, ${t("file.size_mb", { size: sizeMb(result.data.blob.size) })}`, name: chosen.name });
   };
 
   const clear = () => {
@@ -64,6 +68,7 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
     setText("");
     setFile(null);
     setError(null);
+    setNotice(null);
   };
 
   const send = async () => {
@@ -75,26 +80,31 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
 
     const clientId = keeper.current.get();
     setError(null);
-    cancelled.current = false;
+    setNotice(null);
+    const controller = new AbortController();
+    aborter.current = controller;
     try {
       let result;
       if (file) {
         if (file.prepared.blob.size > MAX_FILE_BYTES) return setError(t("file.err_too_large"));
+        setPercent(0);
         setStage("uploading");
         const uploaded = await uploadPrepared({
           groupId,
           prepared: file.prepared,
-          cancelled: () => cancelled.current,
+          signal: controller.signal,
+          onProgress: setPercent,
         });
-        if (cancelled.current) return;
-        if (!uploaded.ok) return setError(uploaded.message);
+        if (!uploaded.ok) {
+          if ("cancelled" in uploaded && uploaded.cancelled) return setNotice(t("file.upload_cancelled"));
+          return setError(uploaded.message);
+        }
         setStage("sending");
         result = await sendAttachment({ groupId, clientId, path: uploaded.data.path, body });
       } else {
         setStage("sending");
         result = await sendMessage({ groupId, clientId, body });
       }
-      if (cancelled.current) return;
       if (!result.ok) return setError(result.message);
       keeper.current.reset();
       setText("");
@@ -104,15 +114,13 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
       // The request never reached us or never came back. The text and the id stay for the retry.
       setError(t(navigator.onLine === false ? "chat.composer.err_offline" : "chat.composer.err_send_failed"));
     } finally {
+      aborter.current = null;
       setStage("idle");
     }
   };
 
-  const cancel = () => {
-    cancelled.current = true;
-    setStage("idle");
-    setError(t("file.err_upload_stopped"));
-  };
+  // Stops the bytes on the way. The composer goes back to idle once uploadPrepared answers "cancelled".
+  const cancel = () => aborter.current?.abort();
 
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -122,6 +130,8 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
   };
 
   const hasDraft = text.length > 0 || file !== null;
+  // Read out every 25%, not every percent.
+  const announced = Math.floor(percent / 25) * 25;
   const lines = Math.min(5, Math.max(1, text.split("\n").length));
 
   return (
@@ -141,6 +151,16 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
           )}
         </Alert>
       )}
+      {notice && !busy && (
+        <div className="muted pad" role="status">
+          <p>{notice}</p>
+          {hasDraft && (
+            <Button small variant="secondary" onClick={() => void send()}>
+              {t("file.retry")}
+            </Button>
+          )}
+        </div>
+      )}
       {stage === "preparing" && (
         <p className="muted pad" role="status">
           {t("file.converting")}
@@ -157,14 +177,24 @@ export function Composer({ groupId, onSent }: { groupId: string; onSent: () => v
           )}
         </div>
       )}
-      {(stage === "uploading" || stage === "sending") && (
+      {stage === "uploading" && (
+        <div className="pad">
+          <progress
+            max={100}
+            value={percent}
+            aria-label={t("file.uploading", { file_name: file?.name ?? "", percent })}
+          />
+          <p className="muted" role="status" aria-live="polite">
+            {t("file.uploading", { file_name: file?.name ?? "", percent: announced })}
+          </p>
+          <Button small variant="quiet" onClick={cancel}>
+            {t("file.upload_cancel")}
+          </Button>
+        </div>
+      )}
+      {stage === "sending" && (
         <p className="muted pad" role="status">
-          {t(stage === "uploading" ? "file.uploading_short" : "chat.composer.sending")}{" "}
-          {stage === "uploading" && (
-            <Button small variant="quiet" onClick={cancel}>
-              {t("common.cancel")}
-            </Button>
-          )}
+          {t("chat.composer.sending")}
         </p>
       )}
       <form
