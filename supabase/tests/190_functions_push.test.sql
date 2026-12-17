@@ -2,7 +2,7 @@
 -- Codes: AD coordinator, LD lead, TG/SG/PG in the group, OG other group, RM removed, AR archived group, SU can't act (nine kinds), AN signed out, SV secret key.
 begin;
 \ir helpers.sqlinc
-select plan(46);
+select plan(48);
 
 -- ===== G-fn-22 save_push_subscription ============================================================
 select t.xs('G-fn-22/AD+LD+TG+SG+PG+OG+RM+AR: a person saves their own subscription', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR'), $tap$select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/tap-new', 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', 'tBHItJI5svbpez7KI4CCXg', 'android')$tap$, '1');
@@ -39,6 +39,8 @@ select t.seq('G-fn-34/SV: a removal between the message and the push: the remove
 select t.seq('MA-42: archiving the group between the message and the push skips every row (group_archived)', '1|0|skipped:group_archived', $tap$coord$tap$, $tap$select public.archive_group(t.id('G'))$tap$, $tap$service$tap$, $tap$select * from public.claim_push(t.id('m_norm'), 10)$tap$, $tap$val:su$tap$, $tap$(select status::text || ':' || coalesce(last_error, '') from public.push_outbox where id = 9001)$tap$);
 select t.xv('G-fn-34/SV: title is the group name, body is ''display name: first line''', 'service', $tap$(select (title = 'Tap Physics' and body = 'Riya K.: Physics homework is due Friday')::text from public.claim_push(t.id('m_norm'), 10) where recipient_id = t.id('tG'))$tap$, 'true');
 select t.xv('MA-43 / MO-09: a flagged message is just ''New message'', with no name and no text', 'service', $tap$(select (body = 'New message' and to_jsonb(q)::text not like '%Kabir%' and to_jsonb(q)::text not like '%900123%')::text from public.claim_push(t.id('m_flag'), 10) q where recipient_id = t.id('tG'))$tap$, 'true');
+select t.seq('MA-43 / C.6: a first line with nine digits gets ''New message'' even when the flag misses it (a comma)', '1|0|New message', $tap$sG$tap$, $tap$select public.send_message(t.id('G'), gen_random_uuid(), 'ring 07700,900,999 after six')$tap$, $tap$val:su$tap$, $tap$(select count(*) from public.message_flags f join public.messages m on m.id = f.message_id where m.body like 'ring 07700,900,999%')$tap$, $tap$val:su$tap$, $tap$(select body from public.claim_push((select id from public.messages where body like 'ring 07700,900,999%'), 10) where recipient_id = t.id('tG'))$tap$);
+select is(private.digit_count('0⃣7⃣ 7️⃣ ०९ ٥, 1:2/3 = 4'), 10, 'C.6: digit_count counts digits in any script or form, whatever separates them');
 select t.xv('MA-43: an attachment push says Photo or PDF, never a path or link', 'service', $tap$(select count(*) from public.claim_push(t.id('m_norm'), 10) q where to_jsonb(q)::text like '%@%' or to_jsonb(q)::text like '%4477009%' or to_jsonb(q)::text like '%storage%')$tap$, '0');
 
 -- ===== G-fn-35 record_push_result ================================================================

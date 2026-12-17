@@ -2,7 +2,7 @@
 -- called directly; 180_functions_messages checks that sending a message writes its flag.
 begin;
 \ir helpers.sqlinc
-select plan(74);
+select plan(90);
 
 -- Must flag, with exactly these reasons.
 select is(private.contact_reasons(b)::text, e, 'R9.8 flags ' || e || ': ' || b) from (values
@@ -42,7 +42,18 @@ select is(private.contact_reasons(b)::text, e, 'R9.8 flags ' || e || ': ' || b) 
   ('O5O1234567', '{phone}'),
   ('05O1234567', '{phone}'),
   ('05OOOOO1234', '{phone}'),
-  ('reach me 0501/234567', '{phone}')
+  ('reach me 0501/234567', '{phone}'),
+  ('ring 07700•900•999 after six', '{phone}'),
+  ('07700*900*999', '{phone}'),
+  ('07700~900~999', '{phone}'),
+  ('07700#900#999', '{phone}'),
+  ('07700''900''999', '{phone}'),
+  ('0⃣7⃣7⃣0⃣0⃣9⃣0⃣0⃣9⃣9⃣9⃣', '{phone}'),
+  ('7️⃣7️⃣0️⃣0️⃣9️⃣0️⃣0️⃣9️⃣9️⃣9️⃣', '{phone}'),
+  ('zero7700nine00999', '{phone}'),
+  ('sunita@example·com', '{email}'),
+  ('sunita@example,com', '{email}'),
+  ('sunita (@) example (.) com', '{email}')
 ) as v(b, e);
 
 -- Must not flag.
@@ -82,7 +93,12 @@ select is(private.contact_reasons(b)::text, '{}', 'R9.12 leaves alone: ' || b) f
   ('Test on 2026/12/20 9am'),
   ('Scores 12/20,15/20,18/20'),
   ('Answers 1,2,3,4,5,6,7,8,9'),
-  ('Class 9:00-10:00, 11:00-12:00')
+  ('Class 9:00-10:00, 11:00-12:00'),
+  ('1234 * 5678 = 7006652'),
+  ('Total: 12 + 34 = 46, then 56 + 78 = 134'),
+  ('Room 204 • Floor 3 • Block 7'),
+  ('@everyone, see you at 4'),
+  ('Well done ⭐⭐⭐ 10/10')
 ) as v(b);
 
 -- Still only flags: a flagged message is stored and announced as "New message" (M10, MC36).

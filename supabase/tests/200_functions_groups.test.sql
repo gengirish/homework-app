@@ -2,7 +2,7 @@
 -- Codes: AD coordinator, LD lead, TG/SG/PG in the group, OG other group, RM removed, AR archived group, SU can't act (nine kinds), AN signed out, SV secret key.
 begin;
 \ir helpers.sqlinc
-select plan(98);
+select plan(99);
 
 -- ===== G-fn-12 create_group ======================================================================
 select t.xs('G-fn-12/AD+LD: create_group: admins only', t.codes('AD') || t.codes('LD'), $tap$select public.create_group('Tap New Group', t.id('sub_phys'), t.id('cl_y10'))$tap$, '1');
@@ -41,6 +41,7 @@ select t.xs('MA-07/AD: an archived group gets group_archived', array['coord'], $
 select t.xs('MA-66/AD: an admin is not_allowed', array['coord'], $tap$select * from public.add_members(t.id('G'), array[t.id('coord2')]::uuid[])$tap$, 'E:P0001:not_allowed');
 select t.xs('MA-66/AD: a deactivated person is not_allowed', array['coord'], $tap$select * from public.add_members(t.id('G'), array[t.id('deact_free')]::uuid[])$tap$, 'E:P0001:not_allowed');
 select t.xs('MA-66/AD: a parent linked to nobody in the call or the group is not_allowed', array['coord'], $tap$select * from public.add_members(t.id('G'), array[t.id('fs1')]::uuid[], array[t.id('fpar')]::uuid[])$tap$, 'E:P0001:not_allowed');
+select t.xs('MA-66/AD (C.6): a parent named among the people is added directly, linked or not (decisions: admins add parents)', array['coord'], $tap$select * from public.add_members(t.id('G'), array[t.id('fpar')]::uuid[])$tap$, '1');
 select t.xs('MA-66/AD: a random id is not_found', array['coord'], $tap$select * from public.add_members(t.id('G'), array[gen_random_uuid()])$tap$, 'E:P0001:not_found');
 select t.xs('MA-66/AD: nobody is added when one id is wrong', array['coord'], $tap$select * from public.add_members(t.id('G'), array[t.id('fs1'), t.id('coord2')]::uuid[])$tap$, 'E:P0001:not_allowed');
 select t.seq('G-fn-43: ... and the valid person of that call was not added', 'E:P0001:not_allowed|0', $tap$coord$tap$, $tap$select * from public.add_members(t.id('G'), array[t.id('fs1'), t.id('coord2')]::uuid[])$tap$, $tap$val:su$tap$, $tap$(select count(*) from public.group_members where group_id = t.id('G') and person_id = t.id('fs1'))$tap$);
