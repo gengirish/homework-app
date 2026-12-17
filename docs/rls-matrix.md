@@ -506,7 +506,7 @@ The server-only (SV) cell for a function people call is always "not used": with 
 | G-fn-25 | `update_group(group, name, subject, class)` | yes: archived groups included | yes: the same | no | no | no | no | no | no | no | no | not used |
 | G-fn-26 | `link_parent(parent, student)` | yes | yes | no | no | no | no | no | no | no | no | not used |
 | G-fn-27 | `unlink_parent(parent, student)` | yes | yes | no | no | no | no | no | no | no | no | not used |
-| G-fn-28 | `push_health(days)` | yes | yes | no | no | no | no | no | no | no | no | not used |
+| G-fn-28 | `push_health(days, tz)` | yes | yes | no | no | no | no | no | no | no | no | not used |
 | G-fn-47 | `admin_group_history(group, from, to, sender, type, before_at, before_id, limit)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
 | G-fn-48 | `admin_group_events(group, before_at, before_key, limit)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
 | G-fn-49 | `export_group_json(group, from, to, format)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
@@ -541,7 +541,7 @@ What each one does, what it returns, and the errors an allowed caller can get be
 | G-fn-25 `update_group` | Saves a new name, subject or class, writes `group.updated` with old and new values. No change: nothing written | `invalid_value`, `name_taken` |
 | G-fn-26 `link_parent` | Inserts the link; an existing link: no change. Writes `parent.linked` | `not_allowed` (wrong roles) |
 | G-fn-27 `unlink_parent` | Deletes the link; memberships untouched. Writes `parent.unlinked` | none |
-| G-fn-28 `push_health` | Per day: pushes sent, failed and skipped; and people with no subscription, by display name and role (MC41). No content, endpoint, phone or email | none |
+| G-fn-28 `push_health` | Per day in the time zone `tz` (an IANA name, default `UTC`; changed 17 Dec 2026 so a day is the admin's own day): pushes sent, failed, skipped and pending, and the failures and skips counted by their code (G-push_outbox-05, -06); the number of subscribed devices of active non-admin people; the latest `last_success_at`; and people with no subscription, by display name and role (MC41). No content, endpoint, phone or email | `invalid_value` (unknown zone) |
 | G-fn-47 `admin_group_history` | Added for C.4 (16 Dec 2026). Up to 50 messages (at most 100), newest first, paged by (`created_at`, id); filters: time range (from inclusive, to exclusive), sender, type (`text`, `photo`, `pdf`, `hidden` with erased, `flagged`). Per message: id, time, sender id, display name and label (`label_for`), whether the sender is a current member, type, body (the original for a hidden message; none once erased), attachment type and size, the system file name, status (`shown`, `hidden`, `erased`), hidden time, hiding admin's display name, reason, flag reasons and outcome. No audit entry: reading isn't exporting. Never a phone, email, login ID, file path or link; files open through the files module (G-files-03) | `invalid_value` (unknown type, half a cursor, from not before to) |
 | G-fn-48 `admin_group_events` | Added for C.4. "Changes to this group", newest first, paged by (time, key): members added and removed (with the admin's and the person's display names), the group archived (with the reason) and restored, from `audit_log`; messages hidden (admin, reason) and content erased (the lead, the reason given at erasure), from `messages`; an erasure is never listed as a hide. No audit entry; no contact detail | `invalid_value` (half a cursor) |
 | G-fn-49 `export_group_json` | Added 17 Dec 2026. The rows of `export_group` as one JSON array, oldest first, so the Data API's row cap (`max_rows`) never cuts an export short. Refuses more than 20,000 messages in the range (`EXPORT_MAX_ROWS`) before building anything; otherwise `export_group` does the checks and writes the one `group.exported` entry | `not_found`, `invalid_value`, `too_many_rows` |
@@ -564,6 +564,8 @@ Nobody can call these with a user token (`42501`). The ones that act for a perso
 | G-fn-39 | `sign_in_blocked(key)` | no | no | no | no | no | no | no | no | no | no | yes: accounts module, before a sign-in |
 | G-fn-46 | `sweep()` | no | no | no | no | no | no | no | no | no | no | yes: scheduled jobs |
 | G-fn-50 | `attachment_path_for(user_id, message_id)` | no | no | no | no | no | no | no | no | no | no | yes: files module, when a person opens a file |
+| G-fn-51 | `test_push_target(user_id, endpoint)` | no | no | no | no | no | no | no | no | no | no | yes: push sender, for "Send me a test notification" |
+| G-fn-52 | `record_test_push(user_id, sent_ids, dead_ids)` | no | no | no | no | no | no | no | no | no | no | yes: push sender, after a test |
 
 | Function | What it does | Errors |
 |---|---|---|
@@ -579,6 +581,8 @@ Nobody can call these with a user token (`42501`). The ones that act for a perso
 | G-fn-39 `sign_in_blocked` | True after 10 failures in 15 minutes for that key (MC9). The page then gives the same answer as a wrong password | none |
 | G-fn-46 `sweep` | Deletes `push_outbox` rows older than 30 days, `rate_events` older than a day, and expired approvals. Returns counts. Leftover files are deleted by the job with `unlinked_files` through the Storage API | none |
 | G-fn-50 `attachment_path_for` | Added 17 Dec 2026 with G-messages-14. For the person: the message's storage path, or nothing. Checks again in the database that the person can act and may open it under G-files-03: an admin for any message, a current member of an unarchived group for a message that isn't hidden; never for an erased message or a text message | none (nothing returned) |
+| G-fn-51 `test_push_target` | Added 17 Dec 2026 (C.7). For a person who can act: their own subscription with this endpoint, keys included, so the sender can push to the device that asked; nothing when the person can't act or the endpoint isn't theirs (and then nothing is counted). At most 3 tests per person in 10 minutes. Writes no outbox row | `rate_limited` |
+| G-fn-52 `record_test_push` | Added 17 Dec 2026 (C.7). Sets `last_success_at` on the person's own devices that took the test, and deletes their own devices the push service called gone (404 or 410). Ids of other people's devices change nothing | none |
 
 ### Rules for all functions
 
