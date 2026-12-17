@@ -10,6 +10,9 @@ import {
   type PushErrorCode,
   type PushOutcome,
   type PushPayload,
+  testPushPayload,
+  type TestPushOutcome,
+  type TestPushPayload,
 } from "@/lib/contracts/push";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
@@ -132,22 +135,20 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/**
- * Sends one claimed push to each of the recipient's devices. `sent` if any device took it; otherwise
- * `retry` if any device may take it later; otherwise `failed`.
- */
-export async function sendToDevices(row: ClaimedPush, vapid: Vapid, send: Send = sendNotification): Promise<DeviceResult> {
-  const payload: PushPayload = { title: row.title, body: row.body, groupId: row.group_id, unread: row.unread_total };
-  const body = JSON.stringify(payload);
+type Device = ClaimedPush["subscriptions"][number];
+type DeviceAnswer = { id: string; kind: "sent" | "dead" | "retry" | "failed"; code: PushErrorCode | null };
+
+/** Sends one body to each device, at most 10 s each, and says what each answered. */
+async function sendBody(devices: Device[], body: string, topic: string | undefined, vapid: Vapid, send: Send): Promise<DeviceAnswer[]> {
   const options = {
     TTL: TTL_SECONDS,
     urgency: "high" as const,
-    topic: topicFor(row.group_id),
+    ...(topic ? { topic } : {}),
     timeout: SEND_TIMEOUT_MS,
     vapidDetails: vapid,
   };
-  const results = await Promise.all(
-    row.subscriptions.map(async (sub) => {
+  return Promise.all(
+    devices.map(async (sub) => {
       try {
         await withTimeout(
           Promise.resolve().then(() => send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, options)),
@@ -159,6 +160,10 @@ export async function sendToDevices(row: ClaimedPush, vapid: Vapid, send: Send =
       }
     }),
   );
+}
+
+/** `sent` if any device took it; otherwise `retry` if any device may take it later; otherwise `failed`. */
+function summarise(results: DeviceAnswer[]): DeviceResult {
   const sent = results.filter((r) => r.kind === "sent").map((r) => r.id);
   const dead = results.filter((r) => r.kind === "dead").map((r) => r.id);
   if (sent.length > 0) return { outcome: "sent", error: null, dead, sent };
@@ -166,6 +171,39 @@ export async function sendToDevices(row: ClaimedPush, vapid: Vapid, send: Send =
   if (retry) return { outcome: "retry", error: retry.code, dead, sent };
   const failed = results.find((r) => r.kind === "failed") ?? results.find((r) => r.kind === "dead");
   return { outcome: "failed", error: failed?.code ?? "gone", dead, sent };
+}
+
+/** Sends one claimed push to each of the recipient's devices. */
+export async function sendToDevices(row: ClaimedPush, vapid: Vapid, send: Send = sendNotification): Promise<DeviceResult> {
+  const payload: PushPayload = { title: row.title, body: row.body, groupId: row.group_id, unread: row.unread_total };
+  return summarise(await sendBody(row.subscriptions, JSON.stringify(payload), topicFor(row.group_id), vapid, send));
+}
+
+/**
+ * "Send me a test notification" (C.7, G-fn-51, G-fn-52): one push to the device that asked, found by its
+ * endpoint among the person's own subscriptions. userId must be the verified session's account id. The
+ * text is fixed (copy push.test.*), with no group, so the service worker shows it untagged and a tap
+ * opens the app. No outbox row: a test is not a message.
+ */
+export async function sendTest(
+  db: Db,
+  userId: string,
+  endpoint: string,
+  text: TestPushPayload,
+  opts: { vapid?: Vapid | null; send?: Send } = {},
+): Promise<TestPushOutcome> {
+  const vapid = opts.vapid === undefined ? vapidFromEnv() : opts.vapid;
+  if (!vapid) return "not_configured";
+  const { data, error } = await db.rpc("test_push_target", { p_user_id: userId, p_endpoint: endpoint });
+  if (error) return error.message === "rate_limited" ? "rate_limited" : "failed";
+  const devices = claimedPush.shape.subscriptions.parse(data ?? []);
+  if (devices.length === 0) return "no_device";
+  const result = summarise(await sendBody(devices, JSON.stringify(testPushPayload.parse(text)), undefined, vapid, opts.send ?? sendNotification));
+  const recorded = await db.rpc("record_test_push", { p_user_id: userId, p_sent_ids: result.sent, p_dead_ids: result.dead });
+  if (recorded.error) console.error(`push: record_test_push failed: ${recorded.error.code ?? "unknown"}`);
+  if (result.outcome === "sent") return "sent";
+  if (result.dead.length > 0) return "no_device";
+  return result.outcome === "retry" ? "no_answer" : "failed";
 }
 
 export type DeliverCounts = { claimed: number; sent: number; retry: number; failed: number };

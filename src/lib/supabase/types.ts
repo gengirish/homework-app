@@ -819,7 +819,7 @@ export type Database = {
           path: string
         }[]
       }
-      push_health: { Args: { p_days?: number }; Returns: Json }
+      push_health: { Args: { p_days?: number; p_tz?: string }; Returns: Json }
       record_push_result: {
         Args: {
           p_dead_subscription_ids: string[]
@@ -828,6 +828,10 @@ export type Database = {
           p_outcome: string
           p_sent_subscription_ids?: string[]
         }
+        Returns: undefined
+      }
+      record_test_push: {
+        Args: { p_dead_ids: string[]; p_sent_ids: string[]; p_user_id: string }
         Returns: undefined
       }
       remove_member: {
@@ -891,6 +895,15 @@ export type Database = {
           approvals: number
           outbox_rows: number
           rate_rows: number
+        }[]
+      }
+      test_push_target: {
+        Args: { p_endpoint: string; p_user_id: string }
+        Returns: {
+          auth: string
+          endpoint: string
+          id: string
+          p256dh: string
         }[]
       }
       unlink_parent: {

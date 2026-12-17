@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 
 import type { ClaimedPush } from "@/lib/contracts/push";
 
-import { classify, deliver, sendToDevices, topicFor, vapidFromEnv, type Send } from "./sender";
+import { classify, deliver, sendTest, sendToDevices, topicFor, vapidFromEnv, type Send } from "./sender";
 
 const GROUP = "0b6f3c1e-1111-4222-8333-444455556666";
 const RECIPIENT = "1a2b3c4d-1111-4222-8333-444455556666";
@@ -268,5 +268,63 @@ describe("deliver", () => {
   it("reports a failed claim by its code, never its message", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "https://fcm.googleapis.com/x" } });
     await expect(deliver({ rpc } as never, { vapid })).rejects.toThrow(/^claim_push failed: 42501$/);
+  });
+});
+
+describe("sendTest", () => {
+  const ENDPOINT = "https://fcm.googleapis.com/a";
+  const text = { title: "Test from the app", body: "This is how a message will look." };
+  const device = { id: SUB_A, endpoint: ENDPOINT, p256dh: "k", auth: "a" };
+
+  function db(target: { data?: unknown; error?: { message: string; code?: string } | null } = { data: [device] }) {
+    const calls: Array<[string, unknown]> = [];
+    return {
+      calls,
+      rpc: vi.fn(async (name: string, args: unknown) => {
+        calls.push([name, args]);
+        if (name === "test_push_target") return { data: target.data ?? null, error: target.error ?? null };
+        return { data: null, error: null };
+      }),
+    };
+  }
+
+  it("sends the fixed words, with no group and no topic, to that device only, then records it", async () => {
+    const d = db();
+    const send = vi.fn(async () => ({}));
+    await expect(sendTest(d as never, RECIPIENT, ENDPOINT, text, { vapid, send: asSend(send) })).resolves.toBe("sent");
+    expect(d.calls[0]).toEqual(["test_push_target", { p_user_id: RECIPIENT, p_endpoint: ENDPOINT }]);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [sub, body, options] = send.mock.calls[0] as unknown as [{ endpoint: string }, string, Record<string, unknown>];
+    expect(sub.endpoint).toBe(ENDPOINT);
+    expect(JSON.parse(body)).toEqual(text);
+    expect(options.topic).toBeUndefined();
+    expect(d.calls[1]).toEqual(["record_test_push", { p_user_id: RECIPIENT, p_sent_ids: [SUB_A], p_dead_ids: [] }]);
+  });
+
+  it("says no_device when the endpoint isn't the person's, and sends nothing", async () => {
+    const d = db({ data: [] });
+    const send = vi.fn();
+    await expect(sendTest(d as never, RECIPIENT, ENDPOINT, text, { vapid, send: asSend(send) })).resolves.toBe("no_device");
+    expect(send).not.toHaveBeenCalled();
+    expect(d.calls).toHaveLength(1);
+  });
+
+  it("passes on rate_limited; any other database error is failed", async () => {
+    await expect(sendTest(db({ error: { message: "rate_limited", code: "P0001" } }) as never, RECIPIENT, ENDPOINT, text, { vapid })).resolves.toBe("rate_limited");
+    await expect(sendTest(db({ error: { message: "boom" } }) as never, RECIPIENT, ENDPOINT, text, { vapid })).resolves.toBe("failed");
+  });
+
+  it("deletes a gone device and says no_device; no answer is no_answer", async () => {
+    const gone = db();
+    await expect(sendTest(gone as never, RECIPIENT, ENDPOINT, text, { vapid, send: asSend(vi.fn(async () => { throw fail(410); })) })).resolves.toBe("no_device");
+    expect(gone.calls[1]).toEqual(["record_test_push", { p_user_id: RECIPIENT, p_sent_ids: [], p_dead_ids: [SUB_A] }]);
+    const slow = db();
+    await expect(sendTest(slow as never, RECIPIENT, ENDPOINT, text, { vapid, send: asSend(vi.fn(async () => { throw Object.assign(new Error("x"), { code: "ETIMEDOUT" }); })) })).resolves.toBe("no_answer");
+  });
+
+  it("sends nothing and asks nothing without push keys", async () => {
+    const d = db();
+    await expect(sendTest(d as never, RECIPIENT, ENDPOINT, text, { vapid: null })).resolves.toBe("not_configured");
+    expect(d.calls).toHaveLength(0);
   });
 });
