@@ -70,7 +70,7 @@ export const loginAddress = (loginId: string) => `${loginId.slice(1)}@${loginDom
  * and 25 for the retry. So files, projects and retries running at once never pick the same number.
  * A new spec file that makes people needs a block here (at most 8).
  */
-const specBlocks: Record<string, number> = { "auth.spec.ts": 0, "pwa.spec.ts": 1, "smoke.spec.ts": 2 };
+const specBlocks: Record<string, number> = { "auth.spec.ts": 0, "pwa.spec.ts": 1, "smoke.spec.ts": 2, "messaging.spec.ts": 3 };
 const projectOffsets: Record<string, number> = { phone: 0, desktop: 50 };
 const madeInSlot = new Map<string, number>();
 
