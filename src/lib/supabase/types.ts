@@ -722,6 +722,15 @@ export type Database = {
           status: string
         }[]
       }
+      export_group_json: {
+        Args: {
+          p_format: string
+          p_from: string
+          p_group_id: string
+          p_to: string
+        }
+        Returns: Json
+      }
       get_upload_limits: {
         Args: never
         Returns: {

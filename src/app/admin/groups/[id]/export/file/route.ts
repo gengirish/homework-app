@@ -68,22 +68,23 @@ export async function POST(request: Request, ctx: RouteContext<"/admin/groups/[i
   const range = input.from && input.to ? dayRange(input.from, input.to, input.timeZone) : allTimeRange(now);
 
   const supabase = await createClient();
-  // The count says how many rows there are even if the API caps what it returns, so a cut-off file is never made.
-  const result = await supabase
-    .rpc(
-      "export_group",
-      { p_group_id: id, p_from: range.from.toISOString(), p_to: range.to.toISOString(), p_format: input.format },
-      { count: "exact" },
-    )
-    .range(0, EXPORT_MAX_ROWS);
+  // One JSON array, so the Data API's row cap (max_rows) never cuts a file short. The database refuses
+  // more than EXPORT_MAX_ROWS with too_many_rows before building anything or writing the audit entry.
+  const result = await supabase.rpc("export_group_json", {
+    p_group_id: id,
+    p_from: range.from.toISOString(),
+    p_to: range.to.toISOString(),
+    p_format: input.format,
+  });
   if (result.error) {
-    return problem(errorCode(result.error) === "not_found" ? 404 : 400, errorText(result.error));
+    const code = errorCode(result.error);
+    if (code === "too_many_rows") return problem(413, t("history.export.err_too_big"));
+    return problem(code === "not_found" ? 404 : 400, errorText(result.error));
   }
+  if (!Array.isArray(result.data)) return problem(500, t("history.export.err"));
   const rows = result.data as unknown as ExportRow[];
-  const total = result.count ?? rows.length;
-  if (total > EXPORT_MAX_ROWS) return problem(413, t("history.export.err_too_big"));
-  if (total === 0 || rows.length === 0) return problem(422, t("history.export.err_empty"));
-  if (rows.length < total) return problem(500, t("history.export.err"));
+  if (rows.length === 0) return problem(422, t("history.export.err_empty"));
+  if (rows.length > EXPORT_MAX_ROWS) return problem(413, t("history.export.err_too_big"));
 
   const group = await getGroup(id);
   const meta: ExportMeta = {

@@ -257,7 +257,7 @@ Here, the row is a message in this group.
 | G-messages-03 | update | function only: hide_message | function only: hide_message, erase_content | no | no | no | no | no | no | no | no | no (trigger `guard_message`) |
 | G-messages-04 | delete | no | no | no | no | no | no | no | no | no | no | no (trigger `no_delete`) |
 
-Granted to `authenticated`: select. Nothing else: every write goes through a function.
+Granted to `authenticated`: select on every column except `attachment_path` (since 17 Dec 2026, migration `20261217100000`). Nothing else: every write goes through a function.
 
 - **G-messages-05** `sender_id` is `uid()` (or the person named in `send_attachment`, checked again) and `created_at` is the database clock. No function takes a time or a sender from the caller (rule 5).
 - **G-messages-06** `guard_message` refuses any update other than hiding and erasure (`immutable`), for every role, the secret key included. Only `hide_message` (the `hidden_*` columns) and `erase_content` (empties `body` and the attachment columns, sets `erased_*` and, if not set, `hidden_*`) change a row. Nobody edits a message, admins included (M9).
@@ -268,6 +268,7 @@ Granted to `authenticated`: select. Nothing else: every write goes through a fun
 - **G-messages-11** A trigger checks every new message with text for phone numbers, emails, links, number words and phrases (`design.md` section 11) and writes `message_flags`. It never blocks the message (M10).
 - **G-messages-12** The trigger writes one `push_outbox` row for each current member except the sender whose status is `active`, if the group isn't archived, in the same transaction, sets `groups.last_message_at`, and broadcasts `message_created` with the id. Admins aren't members, so they get no push (MC14).
 - **G-messages-13** No table of this app is in the `supabase_realtime` publication.
+- **G-messages-14** No person reads `attachment_path`, admins included: selecting it is refused (`42501`). The files module selects the message by id as the person, then reads the path with the secret key (G-files-03). Added 17 Dec 2026 after the C.2 to C.4 reviews.
 
 ### message_flags
 
@@ -433,7 +434,7 @@ Here, "the file" is the attachment of a message in this group. **read** is any d
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | G-files-01 | read | no | no | no | no | no | no | no | no | no | no | yes: files module only, for the file check and to sign links |
 | G-files-02 | upload | yes: with a link the server issued for this group; group not archived | yes: the same | yes: with a link the server issued; `in_group(group)` | yes: as TG | yes: as TG | no | no | no | no | no | yes: issues the link only for the path `prepare_upload` just returned to that person, with overwriting off |
-| G-files-03 | sign URL | yes: attachment of any message in any group, hidden and archived included; not erased | yes: the same | yes: the message is visible under G-messages-01 | yes: as TG | yes: as TG | no | no | no | no | no | yes: signs only after selecting the message by id as the person (their own client, so row-level security applies); 60 seconds |
+| G-files-03 | sign URL | yes: attachment of any message in any group, hidden and archived included; not erased | yes: the same | yes: the message is visible under G-messages-01 | yes: as TG | yes: as TG | no | no | no | no | no | yes: signs only after selecting the message by id as the person (their own client, so row-level security applies), then reads its path with the secret key (G-messages-14); 60 seconds |
 | G-files-04 | write without a link (upload, replace, move, copy) | no | no | no | no | no | no | no | no | no | no | yes: the files module moves a new upload to its version 8 name before the check; it never overwrites a linked file |
 | G-files-05 | delete object | no | no | no | no | no | no | no | no | no | no | yes: only objects listed by `unlinked_files` (unlinked for over 24 hours, which includes the file of an erased message) |
 
@@ -508,6 +509,7 @@ The server-only (SV) cell for a function people call is always "not used": with 
 | G-fn-28 | `push_health(days)` | yes | yes | no | no | no | no | no | no | no | no | not used |
 | G-fn-47 | `admin_group_history(group, from, to, sender, type, before_at, before_id, limit)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
 | G-fn-48 | `admin_group_events(group, before_at, before_key, limit)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
+| G-fn-49 | `export_group_json(group, from, to, format)` | yes: any group, archived included | yes: the same | no | no | no | no | no | no | no | no | not used |
 
 What each one does, what it returns, and the errors an allowed caller can get besides `not_found` (`design.md` section 7):
 
@@ -542,6 +544,7 @@ What each one does, what it returns, and the errors an allowed caller can get be
 | G-fn-28 `push_health` | Per day: pushes sent, failed and skipped; and people with no subscription, by display name and role (MC41). No content, endpoint, phone or email | none |
 | G-fn-47 `admin_group_history` | Added for C.4 (16 Dec 2026). Up to 50 messages (at most 100), newest first, paged by (`created_at`, id); filters: time range (from inclusive, to exclusive), sender, type (`text`, `photo`, `pdf`, `hidden` with erased, `flagged`). Per message: id, time, sender id, display name and label (`label_for`), whether the sender is a current member, type, body (the original for a hidden message; none once erased), attachment type and size, the system file name, status (`shown`, `hidden`, `erased`), hidden time, hiding admin's display name, reason, flag reasons and outcome. No audit entry: reading isn't exporting. Never a phone, email, login ID, file path or link; files open through the files module (G-files-03) | `invalid_value` (unknown type, half a cursor, from not before to) |
 | G-fn-48 `admin_group_events` | Added for C.4. "Changes to this group", newest first, paged by (time, key): members added and removed (with the admin's and the person's display names), the group archived (with the reason) and restored, from `audit_log`; messages hidden (admin, reason) and content erased (the lead, the reason given at erasure), from `messages`; an erasure is never listed as a hide. No audit entry; no contact detail | `invalid_value` (half a cursor) |
+| G-fn-49 `export_group_json` | Added 17 Dec 2026. The rows of `export_group` as one JSON array, oldest first, so the Data API's row cap (`max_rows`) never cuts an export short. Refuses more than 20,000 messages in the range (`EXPORT_MAX_ROWS`) before building anything; otherwise `export_group` does the checks and writes the one `group.exported` entry | `not_found`, `invalid_value`, `too_many_rows` |
 
 ### Server-only functions
 

@@ -142,14 +142,21 @@ export async function openFile(input: FileRef): Promise<ActionResult<{ url: stri
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("messages")
-    .select("attachment_path, hidden_at, erased_at")
+    .select("id, attachment_mime, hidden_at, erased_at")
     .eq("id", parsed.data.messageId)
     .maybeSingle();
   if (error) return failed(t("file.open_failed"));
-  if (!data?.attachment_path || data.erased_at) return notAvailable();
+  if (!data?.attachment_mime || data.erased_at) return notAvailable();
   if (data.hidden_at && account.role !== "admin") return notAvailable();
 
-  const signed = await createAdminClient().storage.from(BUCKET).createSignedUrl(data.attachment_path, LINK_SECONDS);
+  // People can't read attachment_path (migration 20261217100000): the person's own read above decides
+  // whether they may open it; only then does the secret key read the path, for that one message.
+  const admin = createAdminClient();
+  const stored = await admin.from("messages").select("attachment_path").eq("id", data.id).maybeSingle();
+  if (stored.error) return failed(t("file.open_failed"));
+  if (!stored.data?.attachment_path) return notAvailable();
+
+  const signed = await admin.storage.from(BUCKET).createSignedUrl(stored.data.attachment_path, LINK_SECONDS);
   if (signed.error || !signed.data) return failed(t("file.open_failed"));
   return { ok: true, data: { url: signed.data.signedUrl } };
 }

@@ -123,7 +123,7 @@ select t.xs('G-fn-20/LD: reason_required', array['lead'], $tap$select public.era
 select todo('erase_content is P1 and not built yet', 1);
 select t.xs('G-fn-20/LD: an already erased message is already_erased', array['lead'], $tap$select public.erase_content(t.id('m_erased'), 'legal')$tap$, 'E:P0001:already_erased');
 select todo('erase_content is P1 and not built yet', 1);
-select t.xse('G-fn-20/LD: the content is emptied and the message is hidden', array['lead'], $tap$select public.erase_content(t.id('m_norm'), 'legal')$tap$, $tap$select (body is null and attachment_path is null and erased_by = t.id('lead') and hidden_at is not null)::text from public.messages where id = t.id('m_norm')$tap$, null, '1|true');
+select t.xse('G-fn-20/LD: the content is emptied and the message is hidden', array['lead'], $tap$select public.erase_content(t.id('m_norm'), 'legal')$tap$, $tap$select (body is null and attachment_mime is null and erased_by = t.id('lead') and hidden_at is not null)::text from public.messages where id = t.id('m_norm')$tap$, null, '1|true');
 select todo('erase_content is P1 and not built yet', 1);
 select t.seq('G-fn-20/LD: the content is removed from the audit entry of the hiding', '1|1|0', $tap$coord$tap$, $tap$select public.hide_message(t.id('m_norm'), 'tap')$tap$, $tap$lead$tap$, $tap$select public.erase_content(t.id('m_norm'), 'legal')$tap$, $tap$val:su$tap$, $tap$(select count(*) from public.audit_log where before::text like '%Physics homework is due Friday%' or after::text like '%Physics homework is due Friday%')$tap$);
 
