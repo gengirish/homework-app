@@ -1,10 +1,10 @@
--- docs/rls-matrix.md G-fn-49 export_group_json and G-messages-14 (no person reads attachment_path).
--- Migration 20261217100000_export_json_and_paths.
+-- docs/rls-matrix.md G-fn-49 export_group_json, G-messages-14 (no person reads attachment_path) and G-fn-50 attachment_path_for.
+-- Migrations 20261217100000_export_json_and_paths and 20261217100100_attachment_path_for.
 -- Codes: AD coordinator, LD lead, TG/SG/PG in the group, OG other group, RM removed, AR archived group, SU can't act, AN signed out.
 -- Group G has 9 fixture messages; archived group A has 1.
 begin;
 \ir helpers.sqlinc
-select plan(18);
+select plan(28);
 
 -- ===== G-fn-49 export_group_json =================================================================
 select t.xv('G-fn-49/AD: an admin gets every message in the range as one JSON array', 'coord', $tap$(select jsonb_array_length(public.export_group_json(t.id('G'), now() - interval '30 days', now() + interval '1 day', 'csv'))::text)$tap$, '9');
@@ -38,6 +38,18 @@ select is((select string_agg(a.attname::text, ',' order by a.attname) from pg_at
   'attachment_mime,attachment_size,body,client_id,created_at,erased_at,erased_by,group_id,hidden_at,hidden_by,hidden_reason,id,sender_id', 'G-messages-14: every other column is selectable');
 select t.xs('G-messages-14/AD+LD+TG+SG+PG: asking for the path is refused, admins included', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG'), $tap$select attachment_path from public.messages where id = t.id('m_att')$tap$, 'E:42501');
 select t.xs('G-messages-14/AD+LD+TG+SG+PG: the message itself is still readable by id', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG'), $tap$select id, attachment_mime, attachment_size from public.messages where id = t.id('m_att')$tap$, '1');
+
+-- ===== G-fn-50 attachment_path_for (server-only) =================================================
+select t.xs('G-fn-50/AD+LD+TG+SG+PG+OG+RM+AR+SU+AN: nobody calls it with a user token', t.codes('AD') || t.codes('LD') || t.codes('TG') || t.codes('SG') || t.codes('PG') || t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU') || t.codes('AN'), $tap$select public.attachment_path_for(t.id('sG'), t.id('m_att'))$tap$, 'E:42501');
+select t.xv('G-fn-50/SV: for a student in the group, the path', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('sG'), t.id('m_att')), 'NULL'))$tap$, t.id('G') || '/' || t.id('f_att') || '.pdf');
+select t.xv('G-fn-50/SV: for a teacher in the group, the path', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('tG'), t.id('m_att')), 'NULL'))$tap$, t.id('G') || '/' || t.id('f_att') || '.pdf');
+select t.xv('G-fn-50/SV: for a coordinator, the path', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('coord'), t.id('m_att')), 'NULL'))$tap$, t.id('G') || '/' || t.id('f_att') || '.pdf');
+select t.xv('G-fn-50/SV: for a teacher of another group, nothing', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('oT'), t.id('m_att')), 'NULL'))$tap$, 'NULL');
+select t.xv('G-fn-50/SV: for a removed member, nothing', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('rmT'), t.id('m_att')), 'NULL'))$tap$, 'NULL');
+select t.xv('G-fn-50/SV: for a suspended member, nothing', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('t_susp'), t.id('m_att')), 'NULL'))$tap$, 'NULL');
+select t.xv('G-fn-50/SV: a text message has no path', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('coord'), t.id('m_norm')), 'NULL'))$tap$, 'NULL');
+select t.xv('G-fn-50/SV: an erased message has none, even for an admin', 'service', $tap$(select coalesce(public.attachment_path_for(t.id('lead'), t.id('m_erased')), 'NULL'))$tap$, 'NULL');
+select t.seq('G-fn-50/SV: after hiding: nothing for a member, the path for an admin', 'NULL|' || t.id('G') || '/' || t.id('f_att') || '.pdf', $tap$_coord$tap$, $tap$select public.hide_message(t.id('m_att'), 'tap')$tap$, $tap$val:service$tap$, $tap$(select coalesce(public.attachment_path_for(t.id('sG'), t.id('m_att')), 'NULL'))$tap$, $tap$val:service$tap$, $tap$(select coalesce(public.attachment_path_for(t.id('coord'), t.id('m_att')), 'NULL'))$tap$);
 
 select * from finish();
 rollback;

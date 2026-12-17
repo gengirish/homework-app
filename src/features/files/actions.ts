@@ -149,14 +149,15 @@ export async function openFile(input: FileRef): Promise<ActionResult<{ url: stri
   if (!data?.attachment_mime || data.erased_at) return notAvailable();
   if (data.hidden_at && account.role !== "admin") return notAvailable();
 
-  // People can't read attachment_path (migration 20261217100000): the person's own read above decides
-  // whether they may open it; only then does the secret key read the path, for that one message.
+  // People can't read attachment_path (migration 20261217100000). The person's own read above decides
+  // whether they may open it; then the server-only attachment_path_for gives the path for that one
+  // message, checking the same right again in the database (G-fn-50).
   const admin = createAdminClient();
-  const stored = await admin.from("messages").select("attachment_path").eq("id", data.id).maybeSingle();
+  const stored = await admin.rpc("attachment_path_for", { p_user_id: account.id, p_message_id: data.id });
   if (stored.error) return failed(t("file.open_failed"));
-  if (!stored.data?.attachment_path) return notAvailable();
+  if (!stored.data) return notAvailable();
 
-  const signed = await admin.storage.from(BUCKET).createSignedUrl(stored.data.attachment_path, LINK_SECONDS);
+  const signed = await admin.storage.from(BUCKET).createSignedUrl(stored.data, LINK_SECONDS);
   if (signed.error || !signed.data) return failed(t("file.open_failed"));
   return { ok: true, data: { url: signed.data.signedUrl } };
 }

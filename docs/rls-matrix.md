@@ -268,7 +268,7 @@ Granted to `authenticated`: select on every column except `attachment_path` (sin
 - **G-messages-11** A trigger checks every new message with text for phone numbers, emails, links, number words and phrases (`design.md` section 11) and writes `message_flags`. It never blocks the message (M10).
 - **G-messages-12** The trigger writes one `push_outbox` row for each current member except the sender whose status is `active`, if the group isn't archived, in the same transaction, sets `groups.last_message_at`, and broadcasts `message_created` with the id. Admins aren't members, so they get no push (MC14).
 - **G-messages-13** No table of this app is in the `supabase_realtime` publication.
-- **G-messages-14** No person reads `attachment_path`, admins included: selecting it is refused (`42501`). The files module selects the message by id as the person, then reads the path with the secret key (G-files-03). Added 17 Dec 2026 after the C.2 to C.4 reviews.
+- **G-messages-14** No person reads `attachment_path`, admins included: selecting it is refused (`42501`). The files module selects the message by id as the person, then gets the path from the server-only `attachment_path_for` (G-fn-50, G-files-03); the secret key still has no select on `messages`. Added 17 Dec 2026 after the C.2 to C.4 reviews.
 
 ### message_flags
 
@@ -434,7 +434,7 @@ Here, "the file" is the attachment of a message in this group. **read** is any d
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | G-files-01 | read | no | no | no | no | no | no | no | no | no | no | yes: files module only, for the file check and to sign links |
 | G-files-02 | upload | yes: with a link the server issued for this group; group not archived | yes: the same | yes: with a link the server issued; `in_group(group)` | yes: as TG | yes: as TG | no | no | no | no | no | yes: issues the link only for the path `prepare_upload` just returned to that person, with overwriting off |
-| G-files-03 | sign URL | yes: attachment of any message in any group, hidden and archived included; not erased | yes: the same | yes: the message is visible under G-messages-01 | yes: as TG | yes: as TG | no | no | no | no | no | yes: signs only after selecting the message by id as the person (their own client, so row-level security applies), then reads its path with the secret key (G-messages-14); 60 seconds |
+| G-files-03 | sign URL | yes: attachment of any message in any group, hidden and archived included; not erased | yes: the same | yes: the message is visible under G-messages-01 | yes: as TG | yes: as TG | no | no | no | no | no | yes: signs only after selecting the message by id as the person (their own client, so row-level security applies), then gets its path from `attachment_path_for` (G-fn-50), which checks the same right again; 60 seconds |
 | G-files-04 | write without a link (upload, replace, move, copy) | no | no | no | no | no | no | no | no | no | no | yes: the files module moves a new upload to its version 8 name before the check; it never overwrites a linked file |
 | G-files-05 | delete object | no | no | no | no | no | no | no | no | no | no | yes: only objects listed by `unlinked_files` (unlinked for over 24 hours, which includes the file of an erased message) |
 
@@ -563,6 +563,7 @@ Nobody can call these with a user token (`42501`). The ones that act for a perso
 | G-fn-38 | `note_sign_in_failure(key)` | no | no | no | no | no | no | no | no | no | no | yes: accounts module, after a failed sign-in |
 | G-fn-39 | `sign_in_blocked(key)` | no | no | no | no | no | no | no | no | no | no | yes: accounts module, before a sign-in |
 | G-fn-46 | `sweep()` | no | no | no | no | no | no | no | no | no | no | yes: scheduled jobs |
+| G-fn-50 | `attachment_path_for(user_id, message_id)` | no | no | no | no | no | no | no | no | no | no | yes: files module, when a person opens a file |
 
 | Function | What it does | Errors |
 |---|---|---|
@@ -577,6 +578,7 @@ Nobody can call these with a user token (`42501`). The ones that act for a perso
 | G-fn-38 `note_sign_in_failure` | Records a `sign_in_fail` row for an HMAC of the login ID | none |
 | G-fn-39 `sign_in_blocked` | True after 10 failures in 15 minutes for that key (MC9). The page then gives the same answer as a wrong password | none |
 | G-fn-46 `sweep` | Deletes `push_outbox` rows older than 30 days, `rate_events` older than a day, and expired approvals. Returns counts. Leftover files are deleted by the job with `unlinked_files` through the Storage API | none |
+| G-fn-50 `attachment_path_for` | Added 17 Dec 2026 with G-messages-14. For the person: the message's storage path, or nothing. Checks again in the database that the person can act and may open it under G-files-03: an admin for any message, a current member of an unarchived group for a message that isn't hidden; never for an erased message or a text message | none (nothing returned) |
 
 ### Rules for all functions
 

@@ -661,6 +661,10 @@ export type Database = {
         Args: { p_group_id: string; p_reason?: string }
         Returns: undefined
       }
+      attachment_path_for: {
+        Args: { p_message_id: string; p_user_id: string }
+        Returns: string
+      }
       claim_push: {
         Args: { p_limit?: number; p_message_id?: string }
         Returns: {
