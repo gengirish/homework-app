@@ -43,6 +43,7 @@
 | M17 | **Ask the client.** Numbers at launch and by March: students, parents, teachers, groups. Until then, plan for 400 students, 500 parents, 40 teachers and 500 groups | Low: sizing only |
 | M18 | The homework app's phases 2–5 stop. Its code stays in git (tag `homework-phase-2`); phase B removes the homework tables and screens. The pilot site runs on the free plans until the client signs the quotation; production then moves to the paid plans in M16 | Low |
 | M19 | **Set by the owner on 16 Dec 2026.** The app is called **ClassChat**: header, browser title, install name and offline page. Replaces the working name "Class Chat"; the brief rename to "Class Notes" never reached production. Change it only if the client asks for their own name | Low: copy and icons |
+| M20 | **Chosen by the owner on 17 Dec 2026.** The one-minute push job and the hourly sweep run on a Vercel schedule (Vercel Pro), not `pg_cron`. Path schedules `push` and `sweep` in `vercel.json` call the job routes with the `CRON_SECRET` header; the secret stays in Vercel's server environment only (G-config-13). Settles MC38 | Low: one file |
 
 ## How M1 is built (task B.1, checked 15 Dec 2026)
 

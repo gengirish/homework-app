@@ -1,5 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["bom1"]
+  "regions": ["bom1"],
+  "schedules": {
+    "push": {
+      "schedule": "* * * * *",
+      "path": "/api/jobs/push",
+      "requestMethod": "GET"
+    },
+    "sweep": {
+      "schedule": "0 * * * *",
+      "path": "/api/jobs/sweep",
+      "requestMethod": "GET"
+    }
+  }
 }
