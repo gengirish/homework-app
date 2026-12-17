@@ -107,10 +107,19 @@ function TestButton() {
   );
 }
 
-export function NotificationsPanel({ homeHref, first = false }: { homeHref: string; first?: boolean }) {
+/** `canTest`: false for admins, who get no pushes, test ones included (R11.17, MC14). */
+export function NotificationsPanel({
+  homeHref,
+  first = false,
+  canTest = true,
+}: {
+  homeHref: string;
+  first?: boolean;
+  canTest?: boolean;
+}) {
   return (
     <>
-      <PanelBody homeHref={homeHref} />
+      <PanelBody homeHref={homeHref} canTest={canTest} />
       {first && (
         <div className="actions">
           <ButtonLink href={homeHref}>{t("notify.first_continue")}</ButtonLink>
@@ -121,7 +130,7 @@ export function NotificationsPanel({ homeHref, first = false }: { homeHref: stri
   );
 }
 
-function PanelBody({ homeHref }: { homeHref: string }) {
+function PanelBody({ homeHref, canTest }: { homeHref: string; canTest: boolean }) {
   const [view, setView] = useState<View>("checking");
   const [platform, setPlatform] = useState<DevicePlatform>("other");
   const [standalone, setStandalone] = useState(false);
@@ -252,7 +261,7 @@ function PanelBody({ homeHref }: { homeHref: string }) {
         </Alert>
         <p className="muted">{t("notify.status_on")}</p>
         <p className="muted">{t("install.shared_phone_note")}</p>
-        <TestButton />
+        {canTest && <TestButton />}
         <div className="actions">
           <ButtonLink href={homeHref}>{t("common.back")}</ButtonLink>
           <Button variant="secondary" onClick={turnOff}>

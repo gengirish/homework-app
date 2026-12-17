@@ -12,9 +12,17 @@ export default async function NotificationHealthPage({
   searchParams,
 }: PageProps<"/admin/moderation/notifications">) {
   await requireRole("admin");
-  const { days, zone, given } = parsePushSearch(await searchParams);
+  const parsed = parsePushSearch(await searchParams);
+  const { days, zone } = parsed;
+  let { given } = parsed;
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("push_health", { p_days: days, p_tz: zone });
+  let { data, error } = await supabase.rpc("push_health", { p_days: days, p_tz: zone });
+  if (error?.message === "invalid_value" && zone !== "UTC") {
+    // Intl knows a zone the database doesn't (a hand-typed "asia/kolkata"): show UTC days, and let the
+    // browser put its own zone in the address again (C.7 review).
+    ({ data, error } = await supabase.rpc("push_health", { p_days: days, p_tz: "UTC" }));
+    given = undefined;
+  }
   // Never show the error itself; error.tsx says it in words.
   if (error) throw new Error("push_health failed");
   const health = parsePushHealth(data);

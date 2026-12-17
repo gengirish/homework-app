@@ -13,13 +13,15 @@ alter table private.rate_events
   add constraint rate_events_kind check (kind in ('message', 'upload', 'file_check', 'sign_in_fail', 'test_push'));
 
 -- The caller's subscription for this endpoint, keys included, for the push sender only. Nothing (and no
--- rate event) when the person can't act or the endpoint isn't theirs; rate_limited after 3 in 10 minutes.
+-- rate event) when the person can't act, is an admin (admins get no pushes, R11.17, MC14) or the endpoint
+-- isn't theirs; rate_limited after 3 in 10 minutes.
 create function public.test_push_target(p_user_id uuid, p_endpoint text)
 returns table (id uuid, endpoint text, p256dh text, auth text)
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_column
 begin
-  if p_user_id is null or p_endpoint is null or not private.may_act(p_user_id) then
+  if p_user_id is null or p_endpoint is null or not private.may_act(p_user_id)
+    or private.has_role(p_user_id, 'admin') then
     return;
   end if;
   if not exists (select 1 from public.push_subscriptions s where s.user_id = p_user_id and s.endpoint = p_endpoint) then
@@ -80,7 +82,8 @@ begin
       with rows as (
         select (o.created_at at time zone p_tz)::date as day, o.status, o.last_error
         from public.push_outbox o
-        where o.created_at > now() - make_interval(days => v_days)
+        -- Whole days in the zone: today and the days before it, never a part of an older day.
+        where o.created_at >= (((now() at time zone p_tz)::date - (v_days - 1))::timestamp at time zone p_tz)
       ),
       per_day as (
         select r.day,
@@ -110,7 +113,11 @@ begin
       join public.profiles p on p.id = s.user_id
       where p.status = 'active' and p.role <> 'admin'
     ),
-    'last_success_at', (select max(s.last_success_at) from public.push_subscriptions s),
+    'last_success_at', (
+      select max(s.last_success_at) from public.push_subscriptions s
+      join public.profiles p on p.id = s.user_id
+      where p.status = 'active' and p.role <> 'admin'
+    ),
     'no_device', coalesce((
       select jsonb_agg(jsonb_build_object('person_id', p.id, 'display_name', p.display_name, 'role', p.role)
         order by p.display_name, p.id)

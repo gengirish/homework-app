@@ -154,6 +154,14 @@ test("the test button appears only when this device is subscribed", async () => 
   expect(await testButton()).toBeTruthy();
 });
 
+test("an admin, who gets no pushes, never sees the test button (R11.17)", async () => {
+  readEnv.mockReturnValue({ platform: "desktop", standalone: false });
+  readDeviceState.mockResolvedValue("on");
+  render(<NotificationsPanel homeHref="/admin" canTest={false} />);
+  expect(await screen.findByText(t("notify.status_on"))).toBeTruthy();
+  expect(screen.queryByRole("button", { name: t("notify.test_button") })).toBeNull();
+});
+
 test.each([
   ["no_device", "notify.test_no_device"],
   ["rate_limited", "notify.test_too_many"],
