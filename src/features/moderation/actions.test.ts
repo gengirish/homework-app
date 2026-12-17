@@ -143,7 +143,7 @@ describe("no un-hide", () => {
       const source = fs.readFileSync(file, "utf8");
       expect(source, file).not.toMatch(/un_?hide|unhide|restore_message|hidden_at:\s*null|\.update\(/i);
       for (const [, name] of source.matchAll(/\.rpc\(\s*"([a-z_]+)"/g)) {
-        expect(["hide_message", "review_flag", "admin_group_history", "admin_group_events", "group_people", "export_group", "export_group_json"]).toContain(name);
+        expect(["hide_message", "review_flag", "admin_group_history", "admin_group_events", "group_people", "export_group", "export_group_json", "push_health"]).toContain(name);
       }
     }
   });
