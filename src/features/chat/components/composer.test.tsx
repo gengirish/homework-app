@@ -1,11 +1,15 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { t } from "@/lib/copy";
 
 const sendMessage = vi.fn();
 vi.mock("../actions", () => ({ sendMessage }));
-vi.mock("@/features/files/actions", () => ({ sendAttachment: vi.fn(), requestUpload: vi.fn(), openFile: vi.fn() }));
+const sendAttachment = vi.fn();
+vi.mock("@/features/files/actions", () => ({ sendAttachment, requestUpload: vi.fn(), openFile: vi.fn() }));
+const uploadPrepared = vi.fn();
+const prepareFile = vi.fn();
+vi.mock("../upload", () => ({ uploadPrepared, prepareFile }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 
 const { Composer } = await import("./composer");
@@ -15,6 +19,9 @@ let n = 0;
 
 beforeEach(() => {
   sendMessage.mockReset();
+  sendAttachment.mockReset();
+  uploadPrepared.mockReset();
+  prepareFile.mockReset();
   n = 0;
   vi.spyOn(crypto, "randomUUID").mockImplementation(() => `00000000-0000-4000-8000-00000000000${++n}`);
 });
@@ -83,4 +90,74 @@ test("Enter sends and Shift+Enter does not", async () => {
 test("an empty box does not send", () => {
   render(<Composer groupId={GROUP} onSent={vi.fn()} />);
   expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
+});
+
+/** Picks a PDF and waits until it is attached. */
+async function attach() {
+  prepareFile.mockResolvedValue({
+    ok: true,
+    data: { blob: new Blob(["%PDF-"], { type: "application/pdf" }), mime: "application/pdf", converted: false },
+  });
+  fireEvent.change(screen.getByTestId("file-input"), {
+    target: { files: [new File(["%PDF-"], "notes.pdf", { type: "application/pdf" })] },
+  });
+  await screen.findByRole("button", { name: t("file.remove_selected") });
+}
+
+test("an upload shows its progress and Stop sending, and Stop returns to idle with the file kept", async () => {
+  let progress: (p: number) => void = () => {};
+  uploadPrepared.mockImplementation(
+    ({ signal, onProgress }: { signal: AbortSignal; onProgress: (p: number) => void }) => {
+      progress = onProgress;
+      return new Promise((resolve) =>
+        signal.addEventListener("abort", () => resolve({ ok: false, message: "stopped", cancelled: true })),
+      );
+    },
+  );
+  render(<Composer groupId={GROUP} onSent={vi.fn()} />);
+  await attach();
+  fireEvent.click(sendButton());
+
+  const bar = await screen.findByRole("progressbar");
+  expect(bar.getAttribute("aria-label")).toBe(t("file.uploading", { file_name: "notes.pdf", percent: 0 }));
+  act(() => progress(60));
+  expect((bar as HTMLProgressElement).value).toBe(60);
+  expect(bar.getAttribute("aria-label")).toBe(t("file.uploading", { file_name: "notes.pdf", percent: 60 }));
+  // The spoken text moves in steps of 25.
+  expect(screen.getByRole("status").textContent).toBe(t("file.uploading", { file_name: "notes.pdf", percent: 50 }));
+
+  fireEvent.click(screen.getByRole("button", { name: t("file.upload_cancel") }));
+  expect(await screen.findByText(t("file.upload_cancelled"))).toBeTruthy();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByRole("button", { name: t("file.remove_selected") })).toBeTruthy();
+  expect(uploadPrepared.mock.calls[0][0].signal.aborted).toBe(true);
+  expect(sendAttachment).not.toHaveBeenCalled();
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: t("file.retry") })).toBeTruthy();
+});
+
+test("Stop sending is gone while the message is being sent", async () => {
+  uploadPrepared.mockResolvedValue({ ok: true, data: { path: "g/t.pdf" } });
+  let finish: (v: unknown) => void = () => {};
+  sendAttachment.mockReturnValue(new Promise((r) => (finish = r)));
+  const onSent = vi.fn();
+  render(<Composer groupId={GROUP} onSent={onSent} />);
+  await attach();
+  fireEvent.click(sendButton());
+
+  expect(await screen.findByText(t("chat.composer.sending"))).toBeTruthy();
+  expect(screen.queryByRole("button", { name: t("file.upload_cancel") })).toBeNull();
+  expect(sendAttachment).toHaveBeenCalledWith(expect.objectContaining({ groupId: GROUP, path: "g/t.pdf" }));
+
+  finish({ ok: true, data: { id: "m1", created_at: "2026-12-16T10:00:00Z" } });
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+});
+
+test("a failed upload shows its text and can be retried", async () => {
+  uploadPrepared.mockResolvedValueOnce({ ok: false, message: t("file.err_upload_failed") });
+  render(<Composer groupId={GROUP} onSent={vi.fn()} />);
+  await attach();
+  fireEvent.click(sendButton());
+  expect(await screen.findByText(t("file.err_upload_failed"))).toBeTruthy();
+  expect(screen.getByRole("button", { name: t("chat.composer.retry") })).toBeTruthy();
 });

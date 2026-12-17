@@ -124,33 +124,113 @@ export async function prepareFile(file: File): Promise<ActionResult<Prepared>> {
   }
 }
 
+export type UploadResult = ActionResult<{ path: string }> | { ok: false; message: string; cancelled: true };
+
+// The two public values are read by their literal names so Next.js can fill them in for the browser, and so
+// that loading this file never fails in a screen test that has no environment.
+/** What the browser needs to send a signed upload: the same headers supabase-js adds to every Storage call. */
+async function authHeaders(): Promise<Record<string, string>> {
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+  let bearer = key;
+  try {
+    const { data } = await createClient().auth.getSession();
+    if (data.session?.access_token) bearer = data.session.access_token;
+  } catch {
+    // Without a session the signed token in the URL is still what allows the upload.
+  }
+  return { apikey: key, authorization: `Bearer ${bearer}` };
+}
+
 /**
- * Asks for a ticket and sends the bytes straight to Storage. `cancelled` is read between the steps:
- * supabase-js gives no progress or abort for a signed upload, so a cancel stops what comes next and an
- * upload already on its way is left for the sweep to remove.
+ * The same request as supabase-js uploadToSignedUrl (storage-js StorageFileApi.uploadToSignedUrl, for a
+ * Blob): PUT <url>/storage/v1/object/upload/sign/<bucket>/<path>?token=<token>, header x-upsert: false,
+ * body a FormData with cacheControl "0" and the file under an empty field name. Sent with XMLHttpRequest
+ * because fetch has no upload progress, and an XHR can be aborted.
+ */
+function sendWithProgress(args: {
+  url: string;
+  headers: Record<string, string>;
+  body: FormData;
+  signal: AbortSignal;
+  onProgress: (percent: number) => void;
+}): Promise<"done" | "failed" | "cancelled"> {
+  const { url, headers, body, signal, onProgress } = args;
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve("cancelled");
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (outcome: "done" | "failed" | "cancelled") => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve(outcome);
+    };
+    const onAbort = () => {
+      xhr.abort();
+      finish("cancelled");
+    };
+    signal.addEventListener("abort", onAbort);
+    xhr.open("PUT", url);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.max(0, Math.floor((event.loaded / event.total) * 100))));
+      }
+    };
+    xhr.onload = () => finish(xhr.status >= 200 && xhr.status < 300 ? "done" : "failed");
+    xhr.onerror = () => finish("failed");
+    xhr.ontimeout = () => finish("failed");
+    xhr.onabort = () => finish("cancelled");
+    try {
+      xhr.send(body);
+    } catch {
+      finish("failed");
+    }
+  });
+}
+
+/**
+ * Asks for a ticket and sends the bytes straight to Storage, reporting whole percents as they go.
+ * Aborting the signal stops the request and gives a `cancelled` result; a stray file it may leave under
+ * the ticket path is removed by the hourly sweep of unlinked files. Never throws.
  */
 export async function uploadPrepared(args: {
   groupId: string;
   prepared: Prepared;
-  cancelled: () => boolean;
+  signal: AbortSignal;
+  onProgress?: (percent: number) => void;
   onStage?: (stage: "preparing" | "uploading") => void;
-}): Promise<ActionResult<{ path: string }>> {
-  const { groupId, prepared, cancelled, onStage } = args;
+}): Promise<UploadResult> {
+  const { groupId, prepared, signal, onProgress, onStage } = args;
+  const cancelledResult = { ok: false, message: t("file.err_upload_stopped"), cancelled: true } as const;
   try {
+    if (signal.aborted) return cancelledResult;
     onStage?.("preparing");
     const ticket = await requestUpload({ groupId, mime: prepared.mime, size: prepared.blob.size });
     if (!ticket.ok) return ticket;
-    if (cancelled()) return fail(t("file.err_upload_stopped"));
+    if (signal.aborted) return cancelledResult;
 
     onStage?.("uploading");
-    const sent = await createClient()
-      .storage.from(ticket.data.bucket)
-      .uploadToSignedUrl(ticket.data.path, ticket.data.token, prepared.blob, {
-        cacheControl: "0",
-        contentType: prepared.mime,
-        upsert: false,
-      });
-    if (sent.error) return fail(t("file.err_upload_failed"));
+    const headers = await authHeaders();
+    if (signal.aborted) return cancelledResult;
+    const path = ticket.data.path.replace(/^\/+|\/+$/g, "").replace(/\/+/g, "/");
+    const url = new URL(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/upload/sign/${ticket.data.bucket}/${path}`);
+    url.searchParams.set("token", ticket.data.token);
+    const body = new FormData();
+    body.append("cacheControl", "0");
+    body.append("", new Blob([prepared.blob], { type: prepared.mime }));
+
+    onProgress?.(0);
+    const outcome = await sendWithProgress({
+      url: url.toString(),
+      headers: { ...headers, "x-upsert": "false" },
+      body,
+      signal,
+      onProgress: (percent) => onProgress?.(percent),
+    });
+    if (outcome === "cancelled") return cancelledResult;
+    if (outcome === "failed") return fail(t("file.err_upload_failed"));
+    onProgress?.(100);
     return { ok: true, data: { path: ticket.data.path } };
   } catch {
     return fail(t("file.err_upload_failed"));
