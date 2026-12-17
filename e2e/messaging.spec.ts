@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-import { makePerson, seeded, signIn, type Person } from "./support";
+import { expectNoSidewaysScroll, makePerson, seeded, signIn, type Person } from "./support";
 
 /** Random letters. No digits, so that the contact check never takes a made-up word for a phone number. */
 function word(length: number): string {
@@ -197,4 +197,19 @@ test("the whole messaging loop: group, PDF, hide, remove, archive, restore", asy
   } finally {
     for (const context of opened) await context.close();
   }
+});
+
+test("an admin reads notification health in their own days, with no contact details (R11.16, MC41)", async ({ page }) => {
+  await signIn(page, seeded.lead);
+  await page.goto("/admin/moderation");
+  await page.getByRole("main").getByRole("link", { name: "Notifications" }).click();
+  await expect(page.getByRole("heading", { name: "Notification health" })).toBeVisible();
+  // The page puts the browser's own zone into the address, so the days are the admin's days.
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await expect(page).toHaveURL(new RegExp(`tz=${encodeURIComponent(zone).replace(/[+]/g, "\\+")}`));
+  await page.getByRole("link", { name: "Last 30 days" }).click();
+  await expect(page).toHaveURL(/days=30/);
+  const text = await page.locator("main").innerText();
+  expect(text).not.toMatch(/@|7700\s?900|https:\/\//);
+  await expectNoSidewaysScroll(page);
 });

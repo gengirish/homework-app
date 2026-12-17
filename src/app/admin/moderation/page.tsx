@@ -42,6 +42,9 @@ export default async function ModerationPage({ searchParams }: PageProps<"/admin
             {t("flags.filter.hidden")} <span className="count">{counts.hidden}</span>
           </Link>
         </li>
+        <li>
+          <Link href="/admin/moderation/notifications">{t("flags.push.tab")}</Link>
+        </li>
       </ul>
       {showHidden ? <HiddenList page={page} /> : <FlagQueue />}
     </div>
