@@ -34,6 +34,7 @@ export const errorKeys = {
   login_change_refused: "err.generic",
   password_change_refused: "err.generic",
   contacts_required: "people.status.err_no_contacts",
+  too_many_rows: "history.export.err_too_big",
 } as const satisfies Record<string, MessageKey>;
 
 export type ErrorCode = keyof typeof errorKeys;

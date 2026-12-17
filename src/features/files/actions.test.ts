@@ -36,6 +36,8 @@ type World = {
   objects: Record<string, { bytes: Uint8Array<ArrayBuffer>; info?: Record<string, unknown> }>;
   sendError: any;
   countError: any;
+  /** The path the secret key reads for openFile; "error" for a failed read. */
+  stored: any;
 };
 
 let world: World;
@@ -96,6 +98,19 @@ function install() {
   });
   const admin = {
     storage: { from: bucket },
+    from: (table: string) => {
+      const filters: Record<string, any> = {};
+      const builder: any = {
+        select: (columns: string) => ((filters.columns = columns), builder),
+        eq: (column: string, value: unknown) => ((filters[column] = value), builder),
+        maybeSingle: async () => {
+          note(`admin.read:${table}`, filters);
+          if (world.stored === "error") return { data: null, error: { message: "boom" } };
+          return { data: world.stored, error: null };
+        },
+      };
+      return builder;
+    },
     rpc: (name: string, args: any) => {
       note(`admin.rpc:${name}`, args);
       return {
@@ -121,12 +136,13 @@ beforeEach(() => {
     role: "student",
     rows: {
       groups: { id: GROUP },
-      messages: { attachment_path: `${GROUP}/kept.jpg`, hidden_at: null, erased_at: null },
+      messages: { id: MESSAGE, attachment_mime: "image/jpeg", hidden_at: null, erased_at: null },
     },
     prepared: { data: { bucket: "chat-attachments", path: PATH }, error: null },
     objects: { [PATH]: { bytes: jpeg() } },
     sendError: null,
     countError: null,
+    stored: { attachment_path: `${GROUP}/kept.jpg` },
   };
   install();
 });
@@ -231,6 +247,7 @@ test("a send_attachment refusal is its text, with no push", async () => {
 test("a member gets a 60-second link to a message they can read", async () => {
   expect(await actions.openFile({ messageId: MESSAGE })).toEqual({ ok: true, data: { url: "https://x.example.com/signed" } });
   expect(called("user.read:messages")[0].args).toEqual({ id: MESSAGE });
+  expect(called("admin.read:messages")[0].args).toEqual({ columns: "attachment_path", id: MESSAGE });
   expect(called("admin.signUrl")[0].args).toEqual({ bucket: "chat-attachments", path: `${GROUP}/kept.jpg`, seconds: 60 });
 });
 
@@ -241,16 +258,34 @@ test("a message the person can't read gives no link", async () => {
 });
 
 test("a hidden message's file: members never, admins yes", async () => {
-  world.rows.messages = { attachment_path: `${GROUP}/kept.jpg`, hidden_at: "2026-12-16T10:00:00Z", erased_at: null };
+  world.rows.messages = { id: MESSAGE, attachment_mime: "image/jpeg", hidden_at: "2026-12-16T10:00:00Z", erased_at: null };
   expect((await actions.openFile({ messageId: MESSAGE })).ok).toBe(false);
   expect(called("admin.created")).toHaveLength(0);
   world.role = "admin";
   expect((await actions.openFile({ messageId: MESSAGE })).ok).toBe(true);
 });
 
+test("people never read the path: the person's read asks for no path, the secret key reads it after", async () => {
+  await actions.openFile({ messageId: MESSAGE });
+  const order = log.map((c) => c.name);
+  expect(order.indexOf("user.read:messages")).toBeLessThan(order.indexOf("admin.read:messages"));
+});
+
+test("a text message, or a path the secret key can't find, gives no link; a failed path read says so", async () => {
+  world.rows.messages = { id: MESSAGE, attachment_mime: null, hidden_at: null, erased_at: null };
+  expect(await actions.openFile({ messageId: MESSAGE })).toEqual({ ok: false, message: t("err.not_available") });
+  expect(called("admin.created")).toHaveLength(0);
+  world.rows.messages = { id: MESSAGE, attachment_mime: "application/pdf", hidden_at: null, erased_at: null };
+  world.stored = { attachment_path: null };
+  expect(await actions.openFile({ messageId: MESSAGE })).toEqual({ ok: false, message: t("err.not_available") });
+  world.stored = "error";
+  expect(await actions.openFile({ messageId: MESSAGE })).toEqual({ ok: false, message: t("file.open_failed") });
+  expect(called("admin.signUrl")).toHaveLength(0);
+});
+
 test("an erased message's file: nobody, admins included", async () => {
   world.role = "admin";
-  world.rows.messages = { attachment_path: `${GROUP}/kept.jpg`, hidden_at: "x", erased_at: "x" };
+  world.rows.messages = { id: MESSAGE, attachment_mime: null, hidden_at: "x", erased_at: "x" };
   expect((await actions.openFile({ messageId: MESSAGE })).ok).toBe(false);
   expect(called("admin.created")).toHaveLength(0);
 });

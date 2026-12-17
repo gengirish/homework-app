@@ -14,9 +14,8 @@ vi.mock("@/features/groups/queries", () => ({
   getGroup: async () => ({ id: GROUP, name: "Year 10 A Maths", subject: "Maths", className: "Year 10 A" }),
 }));
 
-type Reply = { data: unknown; error: { code?: string; message: string } | null; count?: number | null };
-const range = vi.fn<(from: number, to: number) => Promise<Reply>>();
-const rpc = vi.fn<(name: string, args: Record<string, unknown>, opts?: unknown) => { range: typeof range }>(() => ({ range }));
+type Reply = { data: unknown; error: { code?: string; message: string } | null };
+const rpc = vi.fn<(name: string, args: Record<string, unknown>) => Promise<Reply>>();
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc }) }));
 
 const GROUP = "11111111-1111-4111-8111-111111111111";
@@ -31,11 +30,10 @@ function req(fields: Record<string, string>, headers: Record<string, string> = {
 const ok = { format: "csv", timeZone: "Asia/Dubai", includeHidden: "true" };
 
 beforeEach(() => {
-  rpc.mockClear();
-  range.mockReset();
+  rpc.mockReset();
   requireRole.mockClear();
   requireRole.mockImplementation(async () => ({ id: "admin-1", display_name: "Priya Menon" }));
-  range.mockResolvedValue({ data: fakeRows(60), error: null, count: 60 });
+  rpc.mockResolvedValue({ data: fakeRows(60), error: null });
 });
 
 describe("POST /admin/groups/[id]/export/file", () => {
@@ -70,7 +68,7 @@ describe("POST /admin/groups/[id]/export/file", () => {
   it("with no dates asks for 2000-01-01 up to tomorrow", async () => {
     await POST(req(ok), ctx);
     const [name, args] = rpc.mock.calls[0];
-    expect(name).toBe("export_group");
+    expect(name).toBe("export_group_json");
     expect(args.p_group_id).toBe(GROUP);
     expect(args.p_format).toBe("csv");
     expect(args.p_from).toBe("2000-01-01T00:00:00.000Z");
@@ -119,24 +117,34 @@ describe("POST /admin/groups/[id]/export/file", () => {
     for (const contact of CONTACTS) expect(text).not.toContain(contact);
   });
 
-  it("says too big above the row limit, and nothing for none", async () => {
-    range.mockResolvedValue({ data: [], error: null, count: EXPORT_MAX_ROWS + 1 });
+  it("says too big when the database refuses too many rows, and nothing for none", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "too_many_rows" } });
     let res = await POST(req(ok), ctx);
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ message: t("history.export.err_too_big") });
-    range.mockResolvedValue({ data: [], error: null, count: 0 });
+    rpc.mockResolvedValue({ data: [], error: null });
     res = await POST(req(ok), ctx);
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ message: t("history.export.err_empty") });
   });
 
-  it("refuses a file that the API cut short", async () => {
-    range.mockResolvedValue({ data: fakeRows(1000), error: null, count: 1500 });
+  it("makes a file of more than 1,000 rows (no Data API row cap)", async () => {
+    rpc.mockResolvedValue({ data: fakeRows(1500), error: null });
+    const res = await POST(req(ok), ctx);
+    expect(res.status).toBe(200);
+    const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await res.arrayBuffer());
+    expect(text.split("\r\n")).toHaveLength(1500 + 2);
+  });
+
+  it("still refuses more rows than the limit if they ever arrive, and anything that is not a list", async () => {
+    rpc.mockResolvedValue({ data: fakeRows(EXPORT_MAX_ROWS + 1), error: null });
+    expect((await POST(req(ok), ctx)).status).toBe(413);
+    rpc.mockResolvedValue({ data: { rows: [] }, error: null });
     expect((await POST(req(ok), ctx)).status).toBe(500);
   });
 
   it("gives not found for a group that is not there, in the copy's words", async () => {
-    range.mockResolvedValue({ data: null, error: { code: "P0001", message: "not_found" } });
+    rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "not_found" } });
     const res = await POST(req(ok), ctx);
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ message: t("err.not_available") });

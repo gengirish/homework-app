@@ -6,20 +6,20 @@ select plan(130);
 
 -- ===== MA-01 to MA-08 groups, removal, archive ===================================================
 select t.xs('MA-01/OG: select groups of this group by id gives zero rows', array['OG'], $tap$select * from public.groups where id = t.id('G')$tap$, '0');
-select t.xs('MA-01/OG: select messages of this group by id gives zero rows', array['OG'], $tap$select * from public.messages where group_id = t.id('G')$tap$, '0');
+select t.xs('MA-01/OG: select messages of this group by id gives zero rows', array['OG'], $tap$select id from public.messages where group_id = t.id('G')$tap$, '0');
 select t.xs('MA-01/OG: select group_members of this group by id gives zero rows', array['OG'], $tap$select * from public.group_members where group_id = t.id('G')$tap$, '0');
 select t.xs('MA-02/OG+RM+AR+SU: group_people of a group that is not theirs', t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select * from public.group_people(t.id('G'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-02/AN: group_people of a group that is not theirs', t.codes('AN'), $tap$select * from public.group_people(t.id('G'))$tap$, 'E:42501');
 select t.xs('MA-02/OG+RM+AR+SU: mark_read in a group that is not theirs', t.codes('OG') || t.codes('RM') || t.codes('AR') || t.codes('SU'), $tap$select public.mark_read(t.id('G'), t.id('m_norm'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-02/AN: mark_read in a group that is not theirs', t.codes('AN'), $tap$select public.mark_read(t.id('G'), t.id('m_norm'))$tap$, 'E:42501');
 select t.xs('MA-02/OG: a random group id gives the identical error', array['OG'], $tap$select * from public.group_people(gen_random_uuid())$tap$, 'E:P0001:not_found');
-select t.xs('MA-03/RM: the group''s messages (their own included) are gone with the old token', array['RM'], $tap$select * from public.messages where group_id = t.id('G')$tap$, '0');
+select t.xs('MA-03/RM: the group''s messages (their own included) are gone with the old token', array['RM'], $tap$select id from public.messages where group_id = t.id('G')$tap$, '0');
 select t.xs('MA-03/RM: group_people is not_found', array['RM'], $tap$select * from public.group_people(t.id('G'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-03/RM: group_messages is not_found', array['RM'], $tap$select * from public.group_messages(t.id('G'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-03/RM: prepare_upload is not_found', array['RM'], $tap$select * from public.prepare_upload(t.id('G'), 'image/png', 10)$tap$, 'E:P0001:not_found');
 select t.xv('MA-03/RM: my_groups no longer lists the group', 'rmS', $tap$(select count(*) from public.my_groups() where group_id = t.id('G'))$tap$, '0');
 select t.xs('MA-06/AR: the archived group: zero rows', array['AR'], $tap$select * from public.groups where id = t.id('A')$tap$, '0');
-select t.xs('MA-06/AR: its messages: zero rows', array['AR'], $tap$select * from public.messages where group_id = t.id('A')$tap$, '0');
+select t.xs('MA-06/AR: its messages: zero rows', array['AR'], $tap$select id from public.messages where group_id = t.id('A')$tap$, '0');
 select t.xs('MA-06/AR: group_messages is not_found', array['AR'], $tap$select * from public.group_messages(t.id('A'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-06/AR: group_people is not_found', array['AR'], $tap$select * from public.group_people(t.id('A'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-06/AR: send_message is not_found', array['AR'], $tap$select * from public.send_message(t.id('A'), gen_random_uuid(), 'x')$tap$, 'E:P0001:not_found');
@@ -65,9 +65,9 @@ select todo('erase_content is P1 and not built yet', 1);
 select t.xs('MA-21/AD: erase_content as a coordinator is not_found', array['coord'], $tap$select public.erase_content(t.id('m_norm'), 'x')$tap$, 'E:P0001:not_found');
 
 -- ===== MA-22 to MA-24 hidden messages ============================================================
-select t.xs('MA-22/TG+SG+PG: a hidden message selected by id: zero rows', array['tG','sG','pG'], $tap$select * from public.messages where id = t.id('m_hid')$tap$, '0');
-select t.xs('MA-22/TG+SG+PG: in a list of hidden messages: zero rows', array['tG','sG','pG'], $tap$select * from public.messages where group_id = t.id('G') and hidden_at is not null$tap$, '0');
-select t.xs('MA-22/TG+SG+PG: by a text filter on body: zero rows', array['tG','sG','pG'], $tap$select * from public.messages where body like '%hidden words%'$tap$, '0');
+select t.xs('MA-22/TG+SG+PG: a hidden message selected by id: zero rows', array['tG','sG','pG'], $tap$select id from public.messages where id = t.id('m_hid')$tap$, '0');
+select t.xs('MA-22/TG+SG+PG: in a list of hidden messages: zero rows', array['tG','sG','pG'], $tap$select id from public.messages where group_id = t.id('G') and hidden_at is not null$tap$, '0');
+select t.xs('MA-22/TG+SG+PG: by a text filter on body: zero rows', array['tG','sG','pG'], $tap$select id from public.messages where body like '%hidden words%'$tap$, '0');
 select t.xv('MA-22/TG: group_messages shows is_hidden true with no body and no attachment', 'tG', $tap$(select (is_hidden and body is null and attachment_mime is null)::text from public.group_messages(t.id('G')) where id = t.id('m_hid'))$tap$, 'true');
 select t.xv('MA-22/TG: the hidden text appears nowhere in group_messages', 'tG', $tap$(select count(*) from public.group_messages(t.id('G')) where body = 'hidden words here')$tap$, '0');
 select t.xv('MA-23/AD: an admin still reads the original in messages', 'coord', $tap$(select body from public.messages where id = t.id('m_hid'))$tap$, 'hidden words here');
@@ -78,7 +78,7 @@ select t.xs('MA-27/OG: prepare_upload for this group is not_found', array['OG'],
 select t.xs('MA-30/TG+SG+PG: no storage path in group_messages', array['tG','sG','pG'], $tap$select * from (select to_jsonb(q)::text as j from public.group_messages(t.id('G')) q) w where j like '%.pdf%' or j like '%chat-attachments%'$tap$, '0');
 
 -- ===== MA-31 to MA-34 people who can't act =======================================================
-select t.xs('MA-31/SU: messages: zero rows', array['SU4'], $tap$select * from public.messages$tap$, '0');
+select t.xs('MA-31/SU: messages: zero rows', array['SU4'], $tap$select id from public.messages$tap$, '0');
 select t.xs('MA-31/SU: groups: zero rows', array['SU4'], $tap$select * from public.groups$tap$, '0');
 select t.xs('MA-31/SU: group_members: zero rows', array['SU4'], $tap$select * from public.group_members$tap$, '0');
 select t.xs('MA-31/SU: person_contacts: zero rows', array['SU4'], $tap$select * from public.person_contacts$tap$, '0');
@@ -91,7 +91,7 @@ select t.xs('MA-31/SU: prepare_upload is not_found', array['SU4'], $tap$select *
 select t.xs('MA-31/SU: admin_people is not_found for a suspended admin', array['coord_susp','lead_susp'], $tap$select * from public.admin_people()$tap$, 'E:P0001:not_found');
 select t.xv('MA-32/SU: my_account gives a suspended teacher their own row', 't_susp', $tap$(select count(*) from public.my_account())$tap$, '1');
 select t.xv('MA-32/SU: and their own display name', 't_susp', $tap$(select display_name from public.my_account())$tap$, 'Mr Haddad');
-select t.xs('MA-34/SU: a token with no session, an ended session, a link sign-in or someone else''s session gets nothing', array['ghost:tG','nosid:tG','link:tG','wrongsid:tG'], $tap$select * from public.messages$tap$, '0');
+select t.xs('MA-34/SU: a token with no session, an ended session, a link sign-in or someone else''s session gets nothing', array['ghost:tG','nosid:tG','link:tG','wrongsid:tG'], $tap$select id from public.messages$tap$, '0');
 select t.xs('MA-34/SU: ... and not_found from functions', array['ghost:tG','nosid:tG','link:tG','wrongsid:tG'], $tap$select * from public.group_messages(t.id('G'))$tap$, 'E:P0001:not_found');
 select t.xs('MA-34/SU: a token for a user with no profile gets not_found', array['noprof'], $tap$select * from public.group_messages(t.id('G'))$tap$, 'E:P0001:not_found');
 
