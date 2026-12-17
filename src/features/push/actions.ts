@@ -1,7 +1,8 @@
 "use server";
 
 import { requireRole } from "@/lib/auth/session";
-import { pushSubscriptionForm, pushUnsubscribeForm } from "@/lib/contracts/push";
+import { sendTestPushFor } from "@/features/push/server/test-push";
+import { pushSubscriptionForm, pushUnsubscribeForm, testPushForm, type TestPushOutcome } from "@/lib/contracts/push";
 import type { ActionResult } from "@/lib/contracts/result";
 import { errorText } from "@/lib/errors";
 import { failed } from "@/lib/forms";
@@ -36,4 +37,16 @@ export async function deletePushSubscription(input: unknown): Promise<ActionResu
   const { error } = await supabase.rpc("delete_push_subscription", { p_endpoint: parsed.data.endpoint });
   if (error) return failed(errorText(error));
   return { ok: true, data: undefined };
+}
+
+/**
+ * "Send me a test notification" (C.7, G-fn-51). The person is the verified session's account, never a
+ * value from the browser; the push goes to the one device whose endpoint was given, if it is theirs.
+ * The endpoint is never logged or returned.
+ */
+export async function sendTestPush(input: unknown): Promise<ActionResult<{ outcome: TestPushOutcome }>> {
+  const account = await requireRole();
+  const parsed = testPushForm.safeParse(input);
+  if (!parsed.success) return failed();
+  return { ok: true, data: { outcome: await sendTestPushFor(account.id, parsed.data.endpoint) } };
 }

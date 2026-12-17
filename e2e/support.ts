@@ -123,16 +123,22 @@ export async function makePerson(role: "student" | "teacher" | "parent" | "admin
   return { id: user.id, name, loginId, typed: `07700 900${digits}`, email: loginAddress(loginId) };
 }
 
-/** Fills the sign-in form like a person in the United Kingdom, and sends it. */
+/**
+ * Fills the sign-in form like a person in the United Kingdom, and sends it. Unless `firstVisit`, the
+ * browser already has the cookie a first sign-in leaves (cc_onboarded, R12.2), so members land at home
+ * as on a phone they have used before.
+ */
 export async function signIn(
   page: Page,
   who: Person | { typed: string } | string,
   withPassword = password,
   path = "/login",
+  firstVisit = false,
 ) {
   // A string is an internal address (digits, letter, domain), as older specs pass it.
   const typed = typeof who === "string" ? `+${who.split("@")[0]}` : who.typed;
   await page.goto(path);
+  if (!firstVisit) await page.context().addCookies([{ name: "cc_onboarded", value: "1", url: page.url() }]);
   await page.getByLabel("Country").selectOption("GB");
   await page.getByLabel("Mobile number").fill(typed);
   await page.getByLabel("Password", { exact: true }).fill(withPassword);

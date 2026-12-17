@@ -59,6 +59,27 @@ test("a second person on the same phone signs in with the letter (R1.3)", async 
   }
 });
 
+test("the first sign-in on a device opens the notifications screen once, for members only (R12.2, MC48)", async ({ browser }) => {
+  const student = await makePerson("student");
+  const page = await (await browser.newContext()).newPage();
+  await signIn(page, student, password, "/login", true);
+  await expect(page).toHaveURL(/\/notifications\?first=1$/);
+  await page.getByRole("link", { name: "Go to my groups" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+
+  // Signed out and in again on the same device: straight to the groups.
+  await page.context().clearCookies({ name: /^(?!cc_onboarded$)/ });
+  await signIn(page, student, password, "/login", true);
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.context().close();
+
+  // Admins get no notifications (R11.17), so they never see the screen.
+  const admin = await (await browser.newContext()).newPage();
+  await signIn(admin, seeded.lead, password, "/login", true);
+  await expect(admin).toHaveURL(/\/admin\/people$/);
+  await admin.context().close();
+});
+
 test("an admin lands in the admin area and is kept out of nothing there", async ({ page }) => {
   await signIn(page, seeded.lead);
   await expect(page).toHaveURL(/\/admin\/people$/);

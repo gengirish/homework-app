@@ -82,6 +82,17 @@ export async function readDeviceState(env: PushEnv = readEnv()): Promise<DeviceS
   }
 }
 
+/** This device's own subscription endpoint, or null when it has none. Only for the test button; never stored or logged. */
+export async function currentEndpoint(): Promise<string | null> {
+  try {
+    if (!("serviceWorker" in navigator)) return null;
+    const reg = await registration();
+    return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function toForm(sub: PushSubscription, platform: DevicePlatform) {
   const json = sub.toJSON();
   return { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" }, platform };
