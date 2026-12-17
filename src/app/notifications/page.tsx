@@ -19,7 +19,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/no
   return (
     <>
       <PageHead title={t("install.title")} intro={t("install.intro")} back={{ href: home, label: t("common.back") }} />
-      <NotificationsPanel homeHref={home} first={first} />
+      <NotificationsPanel homeHref={home} first={first} canTest={account.role !== "admin"} />
     </>
   );
 }
