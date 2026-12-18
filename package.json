@@ -16,7 +16,8 @@
     "db:lint": "supabase db lint --level warning --fail-on error",
     "db:types": "supabase gen types typescript --local --schema public > src/lib/supabase/types.ts",
     "test:api": "supabase db reset && vitest run -c vitest.api.config.mts",
-    "env:local": "node scripts/local-env.mjs"
+    "env:local": "node scripts/local-env.mjs",
+    "load": "node scripts/load/run.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

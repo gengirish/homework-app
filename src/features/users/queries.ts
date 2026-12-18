@@ -2,6 +2,7 @@ import "server-only";
 
 import { personRow, type PersonRow } from "@/lib/contracts/people";
 import { toE164 } from "@/lib/phone";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -31,8 +32,9 @@ export function readPeople(data: readonly unknown[]): PersonRow[] {
 /** Everyone, with phone and email: admins only, because the database function refuses anyone else. */
 export async function getPeople(): Promise<PersonRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("admin_people");
-  if (error) throw new Error("Could not read the people");
+  const data = await readAll("Could not read the people", (from, to) =>
+    supabase.rpc("admin_people").order("full_name").order("person_id").range(from, to),
+  );
   return readPeople(data);
 }
 
@@ -47,9 +49,15 @@ export type ParentLink = { parent_id: string; student_id: string };
 
 export async function getParentLinks(): Promise<ParentLink[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("parent_links").select("parent_id, student_id").order("created_at");
-  if (error) throw new Error("Could not read the links");
-  return data;
+  return readAll("Could not read the links", (from, to) =>
+    supabase
+      .from("parent_links")
+      .select("parent_id, student_id")
+      .order("created_at")
+      .order("parent_id")
+      .order("student_id")
+      .range(from, to),
+  );
 }
 
 /** parent id to the full names of their students. */
