@@ -1,0 +1,532 @@
+<!doctype html>
+<!--
+  Coordinator guide (task D.3): the one-page guide for coordinators, who are "admins" in the app.
+  Readers: office staff, not developers, some with English as a second language, on a phone, often in the
+  middle of doing the task. Each section reads on its own.
+
+  Wording comes from the app itself, checked against the code on 18 Dec 2026: src/lib/copy/messages.ts
+  (people.*, agroups.*, flags.*, history.*, role.*), src/features/groups/texts.ts (labels typed in the
+  screens), the admin screens in src/app/admin/**, and the menu in src/components/shell/app-shell.tsx.
+  Where docs/copy or the wireframes differ from the code, the code wins. Decisions: M1-M5, M7, M9, M15, M19.
+  Sister guide for families: family-guide.html (same look and level of English).
+
+  BEFORE SENDING TO COORDINATORS:
+  - Pictures are simple drawings, not screenshots. Swap in real screenshots if you want them.
+  - Check the labels again if the app's words change (search each quoted label in the code).
+  - Section 7 and the "no notifications" help point to the family guide by its title,
+    "Get the app on your phone", not by a link, so this file also works on its own.
+  Invented names and +44 7700 900xxx numbers only.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
+<meta name="robots" content="noindex">
+<title>Coordinator guide</title>
+<style>
+  :root {
+    --ink: #1a2230; --muted: #4b5565; --bg: #f1f4f8; --surface: #fff; --line: #d3dae4;
+    --accent: #1d4ed8; --accent-dark: #1639a6; --accent-soft: #e8eefc;
+    --ok-bg: #e5f4ea; --ok-ink: #11592f; --ok-edge: #5fa97c;
+    --warn-bg: #fff3d6; --warn-ink: #6b4200; --warn-edge: #c58f2a;
+    --bad-bg: #fde8e6; --bad-ink: #8a1a10; --bad-edge: #d9776d;
+    --radius: 12px; --tap: 2.75rem;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.5; overflow-wrap: break-word; hyphens: auto; }
+  /* Outer spacing is fixed, so it does not double when the phone uses large text */
+  main { max-width: 32rem; margin: 0 auto; padding: 16px 12px 48px; }
+  h1 { font-size: 1.6rem; line-height: 1.25; margin: .5rem 0 .5rem; }
+  h2 { font-size: 1.3rem; line-height: 1.3; margin: 0 0 .25rem; scroll-margin-top: 1rem; }
+  h3 { font-size: 1.05rem; line-height: 1.3; margin: 1rem 0 .25rem; }
+  p { margin: 0 0 .75rem; }
+  .muted { color: var(--muted); }
+  .small { font-size: .9375rem; }
+  .i { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.25em; flex: none; }
+  a { color: var(--accent-dark); }
+  b, .tb, .pill { hyphens: manual; }
+
+  /* Jump links at the top */
+  .jump { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin: 1rem 0 1.5rem; padding: 0; list-style: none; }
+  .jump a { display: flex; align-items: center; gap: .6rem; min-height: var(--tap); padding: .5rem .8rem; border-radius: var(--radius); background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+  .jump a:focus-visible, .top:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .jump .n { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: #fff; color: var(--accent-dark); display: grid; place-items: center; font-size: .9375rem; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 1.25rem; }
+
+  /* Numbered steps, as in the family guide */
+  .steps { counter-reset: s; list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .75rem; }
+  .steps > li { min-width: 0; counter-increment: s; display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-start; }
+  .steps > li::before { content: counter(s); width: 2rem; height: 2rem; flex: none; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .steps > li > div { flex: 1 1 12em; min-width: 0; }
+  .steps strong { display: block; }
+  .steps ul { margin: .25rem 0 .5rem; padding-left: 1.25rem; }
+
+  /* Pictures: small drawings of the phone screen. The step text says the same, so they are hidden from screen readers. */
+  .shot { margin: .5rem 0 0; padding: .6rem; background: #eef1f6; border: 1px solid var(--line); border-radius: 14px; font-size: .9375rem; }
+  .shot .scr { background: #fff; border: 1px solid #c7cfdb; border-radius: 10px; overflow: hidden; }
+  .tap { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; background: var(--accent-soft); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .45rem .6rem; background: #f6f7f9; border-bottom: 1px solid #e1e5ec; }
+  .navp { display: flex; flex-wrap: wrap; gap: .25rem .5rem; padding: .45rem .6rem; background: #f6f7f9; border-bottom: 1px solid #e1e5ec; }
+  .navp span { display: flex; align-items: center; gap: .3rem; padding: .25rem .5rem; border-radius: 8px; }
+  .page-t { padding: .5rem .75rem 0; font-weight: 700; }
+  .btns { display: flex; flex-wrap: wrap; gap: .5rem; padding: .6rem .75rem; }
+  .tb { display: inline-block; padding: .3rem .7rem; border: 1px solid #7d8a9d; border-radius: 8px; background: #fff; font-weight: 600; }
+  .tb.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tb.dng { border-color: #b42318; color: #b42318; }
+  .tb.tap { outline-offset: 2px; }
+  .form { padding: .75rem; display: grid; gap: .5rem; }
+  .form label, .form .lab { display: block; font-weight: 600; font-size: .875rem; }
+  .form .in { display: block; padding: .35rem .6rem; border: 1px solid #7d8a9d; border-radius: 8px; }
+  .form .go { text-align: center; padding: .45rem; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; }
+  .rowp { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: .5rem .75rem; }
+  .rowp + .rowp { border-top: 1px solid #eef0f4; }
+  .rowp .meta { color: var(--muted); display: block; }
+  .pill { display: inline-block; padding: .1rem .55rem; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-edge); font-size: .875rem; font-weight: 600; }
+  .quote { margin: .25rem .75rem; padding: .4rem .6rem; border-left: 3px solid #c7cfdb; background: #f6f7f9; }
+
+  .note { display: flex; gap: .6rem; padding: .75rem .9rem; border-radius: var(--radius); border: 1px solid; margin: .75rem 0 0; }
+  .note.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-edge); }
+  .note.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-edge); }
+  .note.bad { background: var(--bad-bg); color: var(--bad-ink); border-color: var(--bad-edge); }
+  .note > div { min-width: 0; }
+  .note p:last-child { margin-bottom: 0; }
+
+  /* Side by side comparison, stacks on a phone */
+  .cmp { display: grid; gap: .5rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+  .cmp li { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--radius); background: #f8fafc; }
+  .cmp li > b:first-child { display: block; }
+
+  /* Help: plain disclosures, so the text is still found by Find in page */
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  details + details { margin-top: .5rem; }
+  summary { list-style: none; display: flex; align-items: center; gap: .6ch; min-height: var(--tap); padding: .6rem .9rem; font-weight: 600; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; flex: none; color: var(--accent); }
+  details[open] > summary::before { content: "▾"; }
+  summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+  details > div { padding: 0 .9rem .9rem; }
+  details ol, details ul { margin: 0 0 .5rem; padding-left: 1.25rem; }
+  .top { display: inline-flex; align-items: center; min-height: var(--tap); margin-top: .25rem; color: var(--accent-dark); }
+
+  @media print {
+    body { background: #fff; }
+    .jump, .top { display: none; }
+    .card, details, .shot { break-inside: avoid; }
+    details > div { display: block; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0112 0v1"/><path d="M16 5a3 3 0 010 6"/><path d="M18 14a5 5 0 013 5v1"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4z"/><path d="M10 21h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+</defs></svg>
+
+<main>
+  <h1 id="top">Coordinator guide</h1>
+  <p>How to add people, make groups, reset passwords and look after messages in ClassChat. You are an admin in the app, so you see the admin menu: People, Groups, Messages to review and Notifications.</p>
+
+  <div class="note warn"><div>
+    <p><strong>Phone numbers and emails are private.</strong> Only admins can see them. Never copy a number or an email into a group, and only send a password to the person it belongs to.</p>
+  </div></div>
+
+  <nav aria-label="Sections">
+    <ul class="jump">
+      <li><a href="#add"><span class="n" aria-hidden="true">1</span>Add a person</a></li>
+      <li><a href="#group"><span class="n" aria-hidden="true">2</span>Create a group, add people</a></li>
+      <li><a href="#reset"><span class="n" aria-hidden="true">3</span>Reset a password</a></li>
+      <li><a href="#remove"><span class="n" aria-hidden="true">4</span>Remove, suspend, deactivate</a></li>
+      <li><a href="#review"><span class="n" aria-hidden="true">5</span>Review messages</a></li>
+      <li><a href="#archive"><span class="n" aria-hidden="true">6</span>Archive, history, export</a></li>
+      <li><a href="#notify"><span class="n" aria-hidden="true">7</span>Who has no notifications</a></li>
+      <li><a href="#help"><span class="n" aria-hidden="true">?</span>If something does not work</a></li>
+    </ul>
+  </nav>
+
+  <!-- ================= 1 ADD A PERSON ================= -->
+  <section class="card" aria-labelledby="add">
+    <h2 id="add">1. Add a person</h2>
+    <p class="muted small">Every teacher, student and parent needs an account that you make. There is no sign up and no invitation.</p>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap People, then Add a person</strong>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="navp">
+            <span class="tap"><svg class="i"><use href="#i-users"/></svg>People</span>
+            <span><svg class="i"><use href="#i-chat"/></svg>Groups</span>
+            <span><svg class="i"><use href="#i-flag"/></svg>Messages to review</span>
+            <span><svg class="i"><use href="#i-bell"/></svg>Notifications</span>
+          </div>
+          <div class="btns"><span class="tb pri tap"><svg class="i"><use href="#i-plus"/></svg> Add a person</span></div>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>Fill in the form</strong>
+        <ul class="small">
+          <li><b>Full name</b>: the name as the group should see it.</li>
+          <li><b>Name shown in groups</b>: leave empty to use the full name. For a parent, use the name families know them by.</li>
+          <li><b>Role</b>: Teacher, Student or Parent.</li>
+          <li><b>Country</b> and <b>Mobile number</b>: choose the country, then type the number without the first zero. The number is the person's login.</li>
+          <li><b>Email (optional)</b>: only admins see it. The app never sends email.</li>
+        </ul>
+        <div class="shot" aria-hidden="true"><div class="scr form">
+          <div><label>Full name</label><span class="in">Asha Rahman</span></div>
+          <div><label>Role</label><span class="in">Parent</span></div>
+          <div><label>Country</label><span class="in">United Kingdom (+44)</span></div>
+          <div><label>Mobile number</label><span class="in">7700 900123</span></div>
+        </div></div>
+      </div></li>
+
+      <li><div>
+        <strong>A student with no phone, or who uses a parent's phone</strong>
+        <p class="small">Type the parent's number and add a letter at the end, for example <b>7700 900123b</b>. The student signs in with the number and the letter. Use a different letter for each child. Each person must have their own login.</p>
+      </div></li>
+
+      <li><div>
+        <strong>A parent: choose the student</strong>
+        <p class="small">When you choose the role Parent, a list called <b>Parent of</b> appears. Tick the student. Add the student first, or you will see "No students found". You can also link a parent later (see below).</p>
+      </div></li>
+
+      <li><div>
+        <strong>Password</strong>
+        <p class="small">Use the suggested password, or tap <b>Suggest a password</b> for another one. At least 8 characters. Give every person their own password. Never use the same one for two people.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Create account</strong>
+        <p class="small">The next page says "Account created for" and the name. It shows the password <b>only this once</b>.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Send the number and password to that person only</strong>
+        <p class="small">Tap <b>Copy password</b>, or <b>Copy a message to send</b> to copy a ready message that has the number and the password. Send it privately to the person, or to the parent for a young child. Do not post it in a group. Then tap <b>Add another person</b> or <b>Done</b>.</p>
+      </div></li>
+    </ol>
+
+    <div class="note warn"><div>
+      <p><strong>You cannot see the password again.</strong> If you did not copy it, reset it (section 3).</p>
+    </div></div>
+
+    <h3>Link a parent to a student later</h3>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap People, find the person and tap Edit</strong>
+        <p class="small">Use the search box "Search by name or number", then tap <b>Search</b>.</p>
+      </div></li>
+      <li><div>
+        <strong>On a student's page, find "Link a parent". On a parent's page, find "Link another student"</strong>
+        <p class="small">Choose the person from the list, then tap <b>Link</b>. To undo it, tap <b>Unlink</b> next to the name. A parent can have more than one student.</p>
+      </div></li>
+    </ol>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= 2 CREATE A GROUP ================= -->
+  <section class="card" aria-labelledby="group">
+    <h2 id="group">2. Create a group and add people</h2>
+    <p class="muted small">One group for each subject and class. A student in four subjects is in four groups.</p>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap Groups, then Create a group</strong>
+      </div></li>
+
+      <li><div>
+        <strong>Fill in the form</strong>
+        <ul class="small">
+          <li><b>Group name</b>: members see this name, for example Year 10 IGCSE Physics.</li>
+          <li><b>Subject</b> and <b>Class</b>: choose from the lists.</li>
+        </ul>
+        <p class="small">The subject or class is not in the list? Tap <b>Add a new subject</b> or <b>Add a new class</b>. This opens "Subjects and classes", where you tap <b>Add subject</b> or <b>Add class</b>. Then go back and create the group.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Tap Create group</strong>
+        <p class="small">The next page is called Add members, and says the group is created.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Choose the teacher and the students</strong>
+        <p class="small">Use <b>Show</b> to see only Teachers, Students or Parents, or type a name in <b>Search by name</b>. Tick each person, then tap <b>Continue</b>. The teacher is added like everyone else. You do not add admins: they can already read every group.</p>
+      </div></li>
+
+      <li><div>
+        <strong>Add the parents too?</strong>
+        <p class="small">If the students have linked parents, the app asks "Add their parents too?". Tap <b>Add students and parents</b> or <b>Add students only</b>. If no parent is linked, tap the button that says "Add" and a number, such as <b>Add 5 people</b>.</p>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="page-t">Add their parents too?</div>
+          <div class="rowp"><span>Asha Rahman <span class="meta">Parent of Riya</span></span></div>
+          <div class="btns"><span class="tb pri tap">Add students and parents</span><span class="tb">Add students only</span></div>
+        </div></div>
+      </div></li>
+    </ol>
+    <div class="note ok"><div>
+      <p>People you add later can read the whole history of the group. A group can have up to 200 members. To add more people later: tap Groups, tap <b>People</b> on the group's row, then <b>Add members</b>.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= 3 RESET PASSWORD ================= -->
+  <section class="card" aria-labelledby="reset">
+    <h2 id="reset">3. Reset a forgotten password</h2>
+    <p class="muted small">You make a new password and give it to the person. The app sends no email and no text message.</p>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap People, find the person and tap Edit</strong>
+      </div></li>
+      <li><div>
+        <strong>In the Account box, tap Reset password</strong>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="page-t">Account</div>
+          <div class="btns"><span class="tb tap">Reset password</span><span class="tb">Suspend</span><span class="tb dng">Deactivate</span></div>
+        </div></div>
+      </div></li>
+      <li><div>
+        <strong>Tap Make a new password</strong>
+        <p class="small">The page "Reset password for" the name opens with a suggested password. Keep it, or tap <b>Suggest a password</b> for another one. The old password stops working at once, and the person is signed out of every phone.</p>
+      </div></li>
+      <li><div>
+        <strong>Copy the new password and send it to that person only</strong>
+        <p class="small">The page "New password for" the name shows it <b>only once</b>. Tap <b>Copy password</b>, send it privately, then tap <b>Done</b>.</p>
+      </div></li>
+    </ol>
+    <div class="note warn"><div>
+      <p>Only a lead admin can reset an admin's password. To change your own password, tap <b>Change my password</b> at the top of the app.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= 4 REMOVE / SUSPEND / DEACTIVATE ================= -->
+  <section class="card" aria-labelledby="remove">
+    <h2 id="remove">4. Remove from a group, suspend or deactivate</h2>
+    <p class="muted small">Three different things. Pick the smallest one that does the job.</p>
+    <ul class="cmp">
+      <li><b>Remove from group</b>One group only. The person keeps the app and their other groups. They lose that group at once, with its history. <b>You can undo it</b>: add them to the group again.</li>
+      <li><b>Suspend</b>The whole app, for a while. Use it to stop someone for now. The list shows the status <b>Paused</b>. <b>You can undo it</b> with Switch back on.</li>
+      <li><b>Deactivate</b>The whole app, because the person has left. The list shows the status <b>No longer in use</b>. Nothing is deleted. <b>You can undo it</b> with Switch back on, if the account still has its phone number.</li>
+    </ul>
+    <p class="small" style="margin-top:.75rem">With all three, access ends <b>at once</b>, even if the person is signed in. Their earlier messages stay in the groups, under their name.</p>
+
+    <h3>Remove someone from a group</h3>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap Groups, then People on the group's row</strong>
+      </div></li>
+      <li><div>
+        <strong>Tap Remove from group next to the name</strong>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="rowp"><span>Mr Okafor <span class="meta">Teacher</span></span><span class="tb dng tap">Remove from group</span></div>
+          <div class="rowp"><span>Riya Rahman <span class="meta">Student</span></span><span class="tb dng">Remove from group</span></div>
+        </div></div>
+      </div></li>
+      <li><div>
+        <strong>Tap Remove and the name</strong>
+        <p class="small">If you remove a student, the page may list "Parents to remove too". Untick a parent to keep them. If the person is the only teacher, the app asks if you are sure.</p>
+      </div></li>
+    </ol>
+
+    <h3>Suspend or deactivate a person</h3>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap People, find the person and tap Edit</strong>
+      </div></li>
+      <li><div>
+        <strong>In the Account box, tap Suspend or Deactivate</strong>
+      </div></li>
+      <li><div>
+        <strong>Read the page, write a reason if you want, and confirm</strong>
+        <p class="small">The reason is optional and only admins see it. Tap the red button, such as <b>Suspend</b> and the name, or <b>Deactivate</b> and the name.</p>
+      </div></li>
+      <li><div>
+        <strong>To undo: open the person and tap Switch back on</strong>
+        <p class="small">They can sign in again with their current password. If you are not sure they remember it, reset it (section 3).</p>
+      </div></li>
+    </ol>
+    <div class="note warn"><div>
+      <p>You cannot suspend or deactivate yourself. Only a lead admin can suspend or deactivate an admin.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= 5 REVIEW MESSAGES ================= -->
+  <section class="card" aria-labelledby="review">
+    <h2 id="review">5. Review messages</h2>
+    <p class="muted small">The app flags a message that has a phone number, an email, a link, or words like "WhatsApp me". It does not block the message. You decide.</p>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap Messages to review</strong>
+        <p class="small">The list <b>To review</b> shows who wrote, in which group, why it was flagged, and the message.</p>
+      </div></li>
+      <li><div>
+        <strong>Look at the message. Tap See the messages around it if you need more</strong>
+        <p class="small">It opens the group's history, so you can read what came before. The check cannot read the text inside photos or PDFs. To look at those, open the group's history and tap <b>Photos and PDFs</b>.</p>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="rowp"><span>Mr Okafor in Year 10 Physics<span class="meta"><span class="pill">Looks like a phone number</span></span></span></div>
+          <div class="quote">Call me on 07700 900456</div>
+          <div class="btns"><span class="tb dng tap">Hide this message</span><span class="tb tap">This is fine</span><span class="tb">See the messages around it</span></div>
+        </div></div>
+      </div></li>
+      <li><div>
+        <strong>If the message is fine, tap This is fine</strong>
+        <p class="small">The flag goes away. The message stays as it is.</p>
+      </div></li>
+      <li><div>
+        <strong>If it should not be there, tap Hide this message</strong>
+        <p class="small">Choose a reason: <b>Wrong information</b>, <b>Sent by mistake</b>, <b>Contact details</b>, <b>Not appropriate</b> or <b>Other</b>. With Other, write <b>Tell us more</b>. Then tap <b>Hide message</b>.</p>
+      </div></li>
+    </ol>
+
+    <h3>What members see after you hide a message</h3>
+    <p class="small">Everyone in the group sees "Removed by admin" instead of the message. If it had a photo or PDF, the file is hidden too. Admins can still read the original: tap <b>Hidden</b> on the Messages to review page.</p>
+
+    <div class="note bad"><div>
+      <p><strong>Hiding cannot be undone.</strong> Nobody can edit a message, not even an admin. To correct a message, hide it, then ask the person who wrote it to send the right version. Admins cannot write in a group in the app.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= 6 ARCHIVE, HISTORY, EXPORT ================= -->
+  <section class="card" aria-labelledby="archive">
+    <h2 id="archive">6. Archive and restore a group, see history, export</h2>
+    <p class="muted small">Groups are never deleted. Archive a group when the class ends.</p>
+    <h3>Archive a group</h3>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap Groups, then People on the group's row, then Archive group</strong>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="page-t">Year 10 IGCSE Physics</div>
+          <div class="btns"><span class="tb">History</span><span class="tb">Export</span><span class="tb pri">Add members</span><span class="tb dng tap">Archive group</span></div>
+        </div></div>
+      </div></li>
+      <li><div>
+        <strong>Tap Archive and the group's name</strong>
+        <p class="small">You can write a reason (optional). The group becomes read only and disappears from everyone's list. Admins can still read and export it. Nothing is deleted.</p>
+      </div></li>
+    </ol>
+    <h3>Restore a group</h3>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap Groups. In Status, choose Archived, then tap Filter</strong>
+      </div></li>
+      <li><div>
+        <strong>Tap Restore group, then Restore and the group's name</strong>
+        <p class="small">The group comes back in every member's list, with its whole history. Members can write in it again.</p>
+      </div></li>
+    </ol>
+    <h3>See the history</h3>
+    <p class="small">Tap Groups, tap <b>People</b> on the group's row, then <b>History</b>. You read it as an admin and members do not see that you opened it. There are four tabs: <b>Messages</b>, <b>Photos and PDFs</b>, <b>Members</b> (also shows removed members) and <b>Changes to this group</b>. On Messages, you can filter by <b>From</b>, <b>To</b>, <b>Sender</b> and <b>Type</b>, then tap <b>Search</b>. Tap <b>Show more</b> for older messages.</p>
+    <h3>Export a group</h3>
+    <ol class="steps">
+      <li><div>
+        <strong>On the group's page, tap Export</strong>
+      </div></li>
+      <li><div>
+        <strong>Choose how you want it</strong>
+        <ul class="small">
+          <li><b>Format</b>: PDF to read or print, or Spreadsheet (CSV) to sort and search.</li>
+          <li><b>Which messages</b>: Everything, or A range of dates.</li>
+          <li><b>Hidden messages</b>: include the original words, or show only "Removed by admin".</li>
+        </ul>
+      </div></li>
+      <li><div>
+        <strong>Tap Make the export</strong>
+        <p class="small">Wait on the page. The file saves to your phone or computer by itself. A large group can take a minute.</p>
+      </div></li>
+    </ol>
+    <div class="note warn"><div>
+      <p>The export has names, roles, times and text. It has no phone numbers or emails. Keep the file safe: it may have private conversations and children's names.</p>
+    </div></div>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= 7 NOTIFICATIONS ================= -->
+  <section class="card" aria-labelledby="notify">
+    <h2 id="notify">7. Check who has no phone set up for notifications</h2>
+    <p class="muted small">A person who has not turned on notifications still sees new messages when they open the app. But they will not know a message came.</p>
+    <ol class="steps">
+      <li><div>
+        <strong>Tap Messages to review, then the Notifications tab</strong>
+        <p class="small">The page is called "Notification health". Use <b>Last 7 days</b> or <b>Last 30 days</b> to change the days.</p>
+        <div class="shot" aria-hidden="true"><div class="scr">
+          <div class="bar"><span class="tb">To review</span><span class="tb">Hidden</span><span class="tb tap">Notifications</span></div>
+        </div></div>
+      </div></li>
+      <li><div>
+        <strong>Find "People with no phone set up"</strong>
+        <p class="small">The number in brackets is how many people. Their names and roles are listed. "Everyone has at least one phone or computer set up" means nobody is missing.</p>
+      </div></li>
+      <li><div>
+        <strong>Ask each person to set up notifications</strong>
+        <p class="small">Send them the family guide, "Get the app on your phone". They open the app from their home screen and allow notifications.</p>
+      </div></li>
+    </ol>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+
+  <!-- ================= HELP ================= -->
+  <section aria-labelledby="help">
+    <h2 id="help">If something does not work</h2>
+
+    <details>
+      <summary>"This number is already used by someone"</summary>
+      <div>
+        <p class="small">Each person needs their own login. Search People for the number first: the person may already have an account.</p>
+        <p class="small">For a student on a parent's phone, add a letter to the end of the number, for example 7700 900123b. Use a different letter for each child.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>A person cannot sign in</summary>
+      <div>
+        <ol class="small">
+          <li>Check the status in People. If it says Paused or No longer in use, open the person and tap <b>Switch back on</b>.</li>
+          <li>Check the number. Tap Edit on the person: the Mobile number is shown. A student on a parent's phone must type the letter too.</li>
+          <li>If the number is wrong, tap <b>Change mobile number</b>. The person is signed out of every phone, so tell them the new number.</li>
+          <li>If the password is the problem, reset it (section 3).</li>
+        </ol>
+      </div>
+    </details>
+
+    <details>
+      <summary>I cannot add someone to a group</summary>
+      <div>
+        <p class="small">A person who is No longer in use is not in the list. Open them in People and tap <b>Switch back on</b> first. A person who is Paused can be added, but they cannot see the group until you switch them back on.</p>
+        <p class="small">You cannot add people to an archived group. Restore it first (section 6). A group holds up to 200 people.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>A person gets no notifications</summary>
+      <div>
+        <p class="small">Look for the name under "People with no phone set up" (section 7). If it is there, send them the family guide, "Get the app on your phone".</p>
+        <p class="small">If the name is not there, the phone is set up but notifications may be off in the phone settings, or the phone is on silent. The family guide has the steps under "No notification arrived".</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>I forgot to copy the password</summary>
+      <div>
+        <p class="small">You cannot see it again. Reset the password (section 3) and copy the new one.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>I cannot make an admin, or reset or suspend an admin</summary>
+      <div>
+        <p class="small">Only a lead admin can do this. The Role list shows Admin only to a lead. The app says "Only a lead can make or change an admin." Ask a lead.</p>
+      </div>
+    </details>
+
+    <p class="small" style="margin-top:1rem">Still stuck? Ask a lead admin.</p>
+    <a class="top small" href="#top">Back to the top</a>
+  </section>
+</main>
+</body>
+</html>
