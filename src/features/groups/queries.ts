@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 
 import type { groupFilters } from "@/lib/contracts/groups";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 
 import {
@@ -121,8 +122,9 @@ export async function listLabels(): Promise<{ subjects: Label[]; classes: Label[
  */
 export const listPeople = cache(async (): Promise<Map<string, Person>> => {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("admin_people");
-  if (error) throw new Error("Could not read the people");
+  const data = await readAll("Could not read the people", (from, to) =>
+    supabase.rpc("admin_people").order("full_name").order("person_id").range(from, to),
+  );
   return new Map(
     data.map((row) => [row.person_id, { id: row.person_id, name: row.full_name, role: row.role, status: row.status }]),
   );

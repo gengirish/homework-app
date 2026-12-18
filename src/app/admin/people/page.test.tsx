@@ -26,12 +26,14 @@ const rows = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/session", () => ({ requireRole: async () => ({ id: "admin", role: "admin" }) }));
 vi.mock("@/features/users/actions", () => ({ searchPeople: vi.fn() }));
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({
-    rpc: async () => ({ data: rows, error: null }),
-    from: () => ({ select: () => ({ order: async () => ({ data: [], error: null }) }) }),
-  }),
-}));
+vi.mock("@/lib/supabase/server", () => {
+  /** A query that can be ordered any number of times and answers a range, as both lists are read. */
+  const list = (data: unknown[]) => {
+    const query = { order: () => query, range: async (from: number, to: number) => ({ data: data.slice(from, to + 1), error: null }) };
+    return query;
+  };
+  return { createClient: async () => ({ rpc: () => list(rows), from: () => ({ select: () => list([]) }) }) };
+});
 
 import PeoplePage from "./page";
 

@@ -9,7 +9,7 @@ After the scope meeting (`docs/client/2026-12-15-scope-meeting.md`) the product 
 | A. Scope | A: client signs off scope, login approach and wireframes | **Approved by the owner** (relayed by the push-spike session; see below). A.1, A.3–A.6 done; A.2 skill rewrite done in phase B | 15 Dec 2026 |
 | B. Foundation | B | In progress: B.1–B.9 done; the lockout decision is made (accepted as K6, 16 Dec 2026); Gate B waits for one owner decision, the account-timing risk (K1, B.9 item 1) | 15 Dec 2026 |
 | C. Messaging | C | In progress: C.1 to C.4 built and merged (16 Dec, ahead of the 26 Dec start, on the owner's instruction while Gate B waited) and on production since 16 Dec 2026; C.5 (browser test), C.6 (review, fixes) and C.7 (test notification, first sign-in step, notification health, upload progress) done and on production 17 Dec; Gate C: the phone condition is met (owner, 18 Dec: pushes reached a real Android phone and an installed iPhone); the C.5 browser test has not been run against the live site, which needs the owner's OK because it writes test data there | 18 Dec 2026 |
-| D. Pilot and launch | D | Not started | – |
+| D. Pilot and launch | D | Started with the work that needs no approval: both guides (D.3) and a local load test (for D.2). Nothing on production has changed for D. See "Phase D" | 18 Dec 2026 |
 
 ## Phase A
 
@@ -110,6 +110,35 @@ Specs and matrix use one set of function names (design.md section 20), checked b
 - *Deploy, 17 Dec 2026* (owner's OK, run by the session that set up the schedules): the dry run listed only `20261217100000`, `20261217100100` and `20261217100200`; they were applied and the hosted linter found no errors. Straight after, `vercel deploy --prod` from main `7d96125` (PR #41, the schedules). Checked on hosted: `attachment_path_for` and `export_group_json` are `security definer` with an empty `search_path`; `export_group_json` is executable by `authenticated` and not `anon`, `attachment_path_for` by `service_role` only; `authenticated` has no select on `messages.attachment_path`. The `push` schedule answered 200 on all 22 runs checked and the first hourly `sweep` (13:00 UTC) answered 200; outside calls without the secret, or with a wrong one, got 404 on both routes and both addresses. **Not checked live yet:** a member opening a file and an admin exporting, signed in (no session holds a working login; the owner was asked). Tester tracker: build `7d96125`, notes on C.2 to C.4 updated.
 - *Gate C phones, 18 Dec 2026:* the owner reports that pushes from the live build (`a127f0d`) reached a real Android phone and a real iPhone with the app on the Home Screen. Hosted records (read-only check): the Android device (`fcm.googleapis.com`) last received a push at 03:25 UTC 18 Dec, after two test notifications on 17 Dec and 11 message pushes `sent` in all. The iPhone person (a teacher) sent a test notification at 01:23 UTC; their current device (`web.push.apple.com`) subscribed at 03:26 UTC and replaced the one that test went to, so the iPhone delivery rests on the owner's report, and the current iPhone device has no recorded delivery yet. A test from that iPhone, or a message to one of its groups, would set its `last_success_at`. The tracker has no tester results yet. Gate C's last condition, the C.5 loop run against the live site, waits for the owner's OK (it creates groups, accounts and messages there).
 - *Process:* agent worktrees start from `main`, not from the lead's branch, so a builder that needs unmerged lead work must fast-forward first; a worktree with no changes is removed when its agent stops.
+
+## Phase D
+
+| Task | Result |
+|---|---|
+| D.3 Guides | `docs/guides/family-guide.html` (15 Dec) and `docs/guides/coordinator-guide.html` (18 Dec): people, groups, password resets, remove / suspend / deactivate, reviewing messages, archive, history, export, who has no notifications. Labels checked against the text the screens really use. No sideways scrolling at 375 and 1280 px. Not yet tried by a coordinator |
+| D.2 Load test, local part | `pnpm db:reset && pnpm load` (`scripts/load/`): 400 students, 500 parents, 40 teachers, 500 groups (M17), 100 people who have left, 139,000 messages, 1.1 million push rows. It plays what the app does against the database, the API and Realtime, and never contacts a push service. **The hosted run (R14.12) is still to do** |
+
+**Load test, 18 Dec 2026, on one laptop running the whole Supabase stack.** 95th percentile:
+
+| What | Result |
+|---|---|
+| One person, nobody else there | account 27 ms, My groups 30 ms, open a chat 53 ms, mark read 45 ms |
+| 120 chats open, 300 more people on their list, one message a second | no failed requests; all 2,840 live events arrived, within 0.47 s of sending (R4.4 asks for 2 s); send 0.41 s; reading the new messages 0.59 s and marking them read 0.74 s, over our own 0.5 s target |
+| Export of a 5,000-message group, database part | 1.1 s (R10.8 asks for 30 s for the whole file) |
+| All 940 people open the app within a minute | **Not shown.** The laptop was full: requests queued for up to 27 s before they were sent. The slowest call was Auth's user check (3.6 s), not the chat reads |
+
+Full check on the branch, 18 Dec: 556 unit, 57 API (1 to-do), db lint, 1,114 pgTAP, build, 40 browser tests (on port 3217: an old push-spike server holds 3100).
+
+The script ends with FAILED on this machine, because of the rows over target above and finding 2. The rush must be measured on the hosted project.
+
+**Findings**
+
+1. *Fixed:* the API returns at most 1,000 rows and says nothing. The admin People list, the member picker and the parent links read everything in one call, so past 1,000 accounts (about 946 are planned, and accounts are never deleted) people would have vanished from the admin screens. They now read in pages (`src/lib/supabase/read-all.ts`); the test reads back all 1,057.
+2. *Open:* `push_health` takes 2.4 s for 7 days and 3.6 to 5 s for 30 with a month of push rows at full scale. Only admins see it. It needs a migration.
+3. *Open, owner (D.1):* Supabase Pro allows 500 live connections and 500 live messages a second while its spend cap is on; 10,000 and 2,500 with it off (checked in their documentation, 18 Dec 2026). Above 500 connections they charge US$10 per 1,000. Each person with a chat open is one connection. Over the limit, chats still refresh every 60 seconds, but not live.
+4. *Open:* every page asks Auth for the person (`getUser`) and then reads `my_account`, which checks the live session itself. The Auth call was the slowest part of opening a page, alone (175 ms) and in the rush. Dropping it would change an access check, so it needs its own review.
+5. *For D.2:* people, groups and messages can't be deleted, so load-test data can't be removed from a project one row at a time. Run the hosted test on the new production project before anything real is there, then reset that database from the migrations. The script refuses a hosted address today, because it signs its own tokens with the local secret.
+6. *Open, found by the guide's builder:* **admins can't post in a group.** M15 and R5.14 say they can, labelled Admin, and the database allows it, but `/chat` and `sendMessage` refuse admins and the admin area has no message box. The hide screen still says "post the right version yourself". The coordinator guide describes the app as it is.
 
 Everything below this line is the record of the homework app, kept because most of it is reused.
 
